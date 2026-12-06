@@ -429,15 +429,16 @@ export function CopyButton({ text, label, variant = 'secondary', size = 'sm' }: 
   )
 }
 
-export function CopyField({ label, value, multiline }: { label?: ReactNode; value: string; multiline?: boolean }) {
+export function CopyField({ label, value, multiline, breakAll }: { label?: ReactNode; value: string; multiline?: boolean; breakAll?: boolean }) {
   const id = useId()
+  const mono = cx('input font-mono text-xs', breakAll && 'url-copy')
   return (
     <Field label={label} htmlFor={id}>
       <div className="flex items-start gap-2">
         {multiline ? (
-          <textarea id={id} className="input textarea font-mono text-xs" readOnly value={value} rows={3} onFocus={(e) => e.currentTarget.select()} />
+          <textarea id={id} className={cx(mono, 'textarea')} readOnly value={value} rows={3} onFocus={(e) => e.currentTarget.select()} />
         ) : (
-          <input id={id} className="input font-mono text-xs" readOnly value={value} onFocus={(e) => e.currentTarget.select()} />
+          <input id={id} className={mono} readOnly value={value} onFocus={(e) => e.currentTarget.select()} />
         )}
         <CopyButton text={value} />
       </div>

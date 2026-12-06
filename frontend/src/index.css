@@ -1018,9 +1018,47 @@
     color: var(--color-muted);
     font-size: 0.8rem;
     white-space: nowrap;
-    max-width: 55%;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    flex-shrink: 0;
+  }
+  .slug-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+  @media (min-width: 640px) {
+    .slug-field {
+      flex-direction: row;
+      align-items: stretch;
+    }
+    .slug-prefix {
+      border-radius: 0.625rem 0 0 0.625rem;
+      border-right: 0;
+    }
+    .slug-input {
+      border-radius: 0 0.625rem 0.625rem 0;
+      min-width: 0;
+      flex: 1;
+    }
+  }
+  .slug-prefix {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 0.7rem;
+    border: 1px solid var(--color-line);
+    border-radius: 0.625rem;
+    background: #f8fafc;
+    color: var(--color-muted);
+    font-size: 0.8rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .slug-input {
+    width: 100%;
+    min-width: 0;
+  }
+  .url-copy {
+    word-break: break-all;
   }
   .tool-link {
     display: flex;

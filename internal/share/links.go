@@ -3,7 +3,6 @@ package share
 import (
 	"fmt"
 	"net/url"
-	"strings"
 )
 
 type Links struct {
@@ -16,25 +15,15 @@ type Links struct {
 }
 
 func Build(baseURL, publicID, slug string) Links {
-	base := strings.TrimRight(baseURL, "/")
-	web := fmt.Sprintf("%s/%s/", base, publicID)
-	if slug != "" {
-		web = fmt.Sprintf("%s/card/%s", base, slug)
-	}
+	web := CardURL(baseURL, publicID, slug)
 	subj := url.QueryEscape("Ma carte de visite")
 	body := url.QueryEscape(web)
-	embedBase := strings.TrimSuffix(web, "/")
-	if strings.Contains(embedBase, "/card/") {
-		embedBase += "/embed"
-	} else {
-		embedBase += "/embed"
-	}
 	return Links{
 		Web:      web,
 		Email:    fmt.Sprintf("mailto:?subject=%s&body=%s", subj, body),
 		SMS:      fmt.Sprintf("sms:?body=%s", body),
 		WhatsApp: fmt.Sprintf("https://wa.me/?text=%s", body),
-		Embed:    embedBase,
+		Embed:    EmbedURL(baseURL, publicID, slug),
 		SlugURL:  web,
 	}
 }

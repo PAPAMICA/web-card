@@ -2,7 +2,8 @@ import { useState, type Dispatch, type SetStateAction } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { IconCopy, IconDownload, IconRefresh, IconTrash } from '../../components/icons'
-import { AButton, Alert, Badge, Button, Field, Modal, Panel, Select, Toggle, useConfirm, useErrorMessage, useToast } from '../../components/ui'
+import { SlugLinkEditor } from '../../components/SlugLinkEditor'
+import { AButton, Alert, Badge, Button, Modal, Panel, Select, Toggle, useConfirm, useErrorMessage, useToast } from '../../components/ui'
 import { api } from '../../lib/api'
 import { useAsync } from '../../lib/hooks'
 import { formatDate, useSite } from '../../lib/site'
@@ -33,7 +34,6 @@ export function SettingsTab({
   const [busy, setBusy] = useState('')
   const [transferOpen, setTransferOpen] = useState(false)
   const base = (site?.base_url ?? window.location.origin).replace(/\/$/, '')
-  const slugValid = draft.slug === '' || /^[a-z0-9](?:[a-z0-9-]{1,46})[a-z0-9]$/.test(draft.slug)
 
   async function run(key: string, fn: () => Promise<unknown>, ok?: string) {
     setBusy(key)
@@ -75,22 +75,12 @@ export function SettingsTab({
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Panel title={t('settings.link')} description={t('settings.linkHint')}>
-        <Field label={t('settings.slug')} error={slugValid ? undefined : t('settings.slugInvalid')} hint={t('settings.slugHint')}>
-          <div className="flex items-stretch">
-            <span className="input-addon">{base.replace(/^https?:\/\//, '')}/card/</span>
-            <input
-              className="input rounded-l-none"
-              value={draft.slug}
-              maxLength={48}
-              placeholder="prenom-nom"
-              aria-label={t('settings.slug')}
-              onChange={(e) => setDraft((d) => (d ? { ...d, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') } : d))}
-            />
-          </div>
-        </Field>
-        <p className="mt-3 text-sm text-muted">
-          {t('settings.permanent')} <code className="break-all font-mono text-xs">{`${base}/${card.public_id}`}</code>
-        </p>
+        <SlugLinkEditor
+          base={base}
+          publicId={card.public_id}
+          slug={draft.slug}
+          onSlugChange={(slug) => setDraft((d) => (d ? { ...d, slug } : d))}
+        />
       </Panel>
 
       <Panel title={t('settings.visibility')}>

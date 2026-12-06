@@ -35,17 +35,18 @@ func (s *Server) handleCardShare(w http.ResponseWriter, r *http.Request) {
 		slug = *c.Slug
 	}
 	links := share.Build(s.cfg.PublicBaseURL, c.PublicID, slug)
-	embedURL := s.cfg.PublicBaseURL + "/" + c.PublicID + "/embed"
+	embedURL := s.cardEmbedURL(c)
+	pageURL := s.cardPublicURL(c)
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"links":         links,
-		"url":           s.cardPublicURL(c),
-		"public_id_url": s.cfg.PublicBaseURL + "/" + c.PublicID + "/",
-		"nfc_url":       s.cardPublicURL(c) + "?src=nfc",
-		"qr_url":        s.cardPublicURL(c) + "?src=qr",
-		"vcard_url":     s.cfg.PublicBaseURL + "/" + c.PublicID + "/vcard.vcf",
+		"url":           pageURL,
+		"public_id_url": s.cardPermanentURL(c),
+		"nfc_url":       pageURL + "?src=nfc",
+		"qr_url":        pageURL + "?src=qr",
+		"vcard_url":     s.cardVCardURL(c),
 		"embed_url":     embedURL,
 		"embed_iframe":  fmt.Sprintf(`<iframe src="%s" title="WebCard" width="400" height="720" style="border:0;border-radius:16px;max-width:100%%" loading="lazy"></iframe>`, html.EscapeString(embedURL)),
-		"embed_link":    fmt.Sprintf(`<a href="%s" target="_blank" rel="noopener">%s</a>`, html.EscapeString(s.cardPublicURL(c)), html.EscapeString(carddata.DisplayName(carddata.Parse(c.Data)))),
+		"embed_link":    fmt.Sprintf(`<a href="%s" target="_blank" rel="noopener">%s</a>`, html.EscapeString(pageURL), html.EscapeString(carddata.DisplayName(carddata.Parse(c.Data)))),
 	})
 }
 
