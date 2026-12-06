@@ -4,7 +4,11 @@
 -- Accent colour (third palette colour) and the stored QR code style of each card.
 ALTER TABLE contact_cards
   ADD COLUMN IF NOT EXISTS accent_color TEXT NOT NULL DEFAULT '',
-  ADD COLUMN IF NOT EXISTS qr_style JSONB NOT NULL DEFAULT '{}';
+  ADD COLUMN IF NOT EXISTS qr_style JSONB NOT NULL DEFAULT '{}',
+  -- Optional logo for dark backgrounds; the regular logo is used when it is missing.
+  ADD COLUMN IF NOT EXISTS logo_dark_path TEXT,
+  -- Saved virtual background template and options.
+  ADD COLUMN IF NOT EXISTS vbg_options JSONB NOT NULL DEFAULT '{}';
 
 -- Personal designs shared by several cards. A linked card follows its design;
 -- unlinking (design_id = NULL) keeps the card's current look.
@@ -21,6 +25,7 @@ CREATE TABLE IF NOT EXISTS card_designs (
     include_logo BOOLEAN NOT NULL DEFAULT false,
     include_banner BOOLEAN NOT NULL DEFAULT false,
     logo_path TEXT,
+    logo_dark_path TEXT,
     banner_path TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()

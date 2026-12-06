@@ -17,8 +17,9 @@ import (
 
 type designView struct {
 	*store.Design
-	Logo   string `json:"logo,omitempty"`
-	Banner string `json:"banner,omitempty"`
+	Logo     string `json:"logo,omitempty"`
+	LogoDark string `json:"logo_dark,omitempty"`
+	Banner   string `json:"banner,omitempty"`
 }
 
 func designAssetURL(d *store.Design, path *string) string {
@@ -32,6 +33,7 @@ func viewDesign(d *store.Design) designView {
 	v := designView{Design: d}
 	if d.IncludeLogo {
 		v.Logo = designAssetURL(d, d.LogoPath)
+		v.LogoDark = designAssetURL(d, d.LogoDarkPath)
 	}
 	if d.IncludeBanner {
 		v.Banner = designAssetURL(d, d.BannerPath)
@@ -176,6 +178,7 @@ func (s *Server) handleCreateDesign(w http.ResponseWriter, r *http.Request) {
 		src = c
 		d.Theme, d.ColorMode, d.Color1, d.Color2, d.AccentColor, d.FontFamily = c.Theme, c.ColorMode, c.Color1, c.Color2, c.AccentColor, c.FontFamily
 		d.IncludeLogo = c.LogoPath != nil && *c.LogoPath != ""
+
 		d.IncludeBanner = c.BannerPath != nil && *c.BannerPath != ""
 	}
 	if err := in.apply(&d); err != nil {
@@ -204,8 +207,12 @@ func (s *Server) snapshotDesignImages(d *store.Design, c *models.ContactCard) bo
 		src  *string
 		dst  **string
 		kind string
-	}{{c.LogoPath, &d.LogoPath, "logo"}, {c.BannerPath, &d.BannerPath, "banner"}} {
+	}{{c.LogoPath, &d.LogoPath, "logo"}, {c.LogoDarkPath, &d.LogoDarkPath, "logo_dark"}, {c.BannerPath, &d.BannerPath, "banner"}} {
 		if it.src == nil || *it.src == "" {
+			if it.kind == "logo_dark" && c.LogoPath != nil && *c.LogoPath != "" {
+				*it.dst = nil
+				changed = true
+			}
 			continue
 		}
 		p, err := s.copyImage(*it.src, s.designDir(d.ID), it.kind)
@@ -291,8 +298,17 @@ func (s *Server) applyDesignTo(r *http.Request, d *store.Design, c *models.Conta
 		on   bool
 		src  *string
 		kind string
-	}{{d.IncludeLogo, d.LogoPath, "logo"}, {d.IncludeBanner, d.BannerPath, "banner"}} {
-		if !it.on || it.src == nil || *it.src == "" {
+	}{{d.IncludeLogo, d.LogoPath, "logo"}, {d.IncludeLogo, d.LogoDarkPath, "logo_dark"}, {d.IncludeBanner, d.BannerPath, "banner"}} {
+		if !it.on {
+			continue
+		}
+		if it.src == nil || *it.src == "" {
+			// The design's logo has no dark variant: drop the card's old one so both logos match.
+			if it.kind == "logo_dark" && d.LogoPath != nil && *d.LogoPath != "" && c.LogoDarkPath != nil {
+				if err := s.store.SetCardAsset(r.Context(), c.ID, it.kind, nil, ""); err != nil {
+					return err
+				}
+			}
 			continue
 		}
 		p, err := s.copyImage(*it.src, dir, it.kind)
@@ -367,6 +383,8 @@ func (s *Server) handleDesignAsset(w http.ResponseWriter, r *http.Request) {
 	switch chi.URLParam(r, "kind") {
 	case "logo":
 		p = d.LogoPath
+	case "logo_dark":
+		p = d.LogoDarkPath
 	case "banner":
 		p = d.BannerPath
 	}

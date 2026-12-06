@@ -14,6 +14,7 @@ import {
   IconMail,
   IconMenu,
   IconMessage,
+  IconPalette,
   IconSearch,
   IconServer,
   IconShield,
@@ -61,6 +62,7 @@ export default function AppLayout({ admin }: { admin?: boolean }) {
     : [
         { to: '/app', end: true, label: t('app.nav.dashboard'), icon: IconHome },
         { to: '/app/cards', label: t('app.nav.cards'), icon: IconCard },
+        { to: '/app/designs', label: t('app.nav.designs'), icon: IconPalette },
         { to: '/app/leads', label: t('app.nav.leads'), icon: IconInbox },
         { to: '/app/analytics', label: t('app.nav.analytics'), icon: IconChart },
         { to: '/app/directory', label: t('app.nav.directory'), icon: IconSearch },

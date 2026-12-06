@@ -30,7 +30,7 @@ import { EmbedTab } from './tools/EmbedTab'
 import { CardAnalyticsTab } from './tools/CardAnalyticsTab'
 import { SettingsTab } from './tools/SettingsTab'
 
-export type Draft = Pick<Card, 'label' | 'theme' | 'color_mode' | 'color1' | 'color2' | 'font_family' | 'profile' | 'data' | 'wallet'> & { slug: string; video_url: string }
+export type Draft = Pick<Card, 'label' | 'theme' | 'color_mode' | 'color1' | 'color2' | 'accent_color' | 'font_family' | 'profile' | 'data' | 'wallet'> & { slug: string; video_url: string }
 
 export function draftOf(c: Card): Draft {
   return {
@@ -39,6 +39,7 @@ export function draftOf(c: Card): Draft {
     color_mode: c.color_mode || 'light',
     color1: c.color1,
     color2: c.color2,
+    accent_color: c.accent_color ?? '',
     font_family: c.font_family,
     profile: c.profile,
     data: c.data,

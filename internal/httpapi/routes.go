@@ -38,6 +38,8 @@ func (s *Server) mountAPI(api chi.Router) {
 		a.Get("/cards/{cardID}/virtual-background.png", s.handleVirtualBackground)
 		a.Get("/cards/{cardID}/palette", s.handleCardPalette)
 		a.Put("/cards/{cardID}/qr-style", s.handleSetQRStyle)
+		a.Put("/cards/{cardID}/virtual-background", s.handleSetVbgOptions)
+		a.Get("/cards/{cardID}/qr.{format}", s.handleCardQR)
 		a.Post("/cards/{cardID}/design/unlink", s.handleUnlinkDesign)
 
 		a.Get("/designs", s.handleListDesigns)

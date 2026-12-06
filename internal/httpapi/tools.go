@@ -112,25 +112,55 @@ func (s *Server) signatureFor(r *http.Request, c *models.ContactCard) string {
 		color = c.Color1
 	}
 	disclaimer := q.Get("disclaimer")
-	if disclaimer == "" && brand != nil {
+	if disclaimer == "" && brand != nil && !q.Has("disclaimer") {
 		disclaimer = brand.LegalFooter
 	}
-	return signature.Render(d, signature.Assets{
-		CardURL:   s.cardPublicURL(c) + "?src=email",
-		PhotoURL:  abs(a.Avatar),
-		LogoURL:   abs(a.Logo),
-		BannerURL: abs(a.Banner),
-	}, signature.Options{
-		Layout:      q.Get("layout"),
-		Color:       color,
-		TextColor:   q.Get("text"),
-		Font:        q.Get("font"),
-		ShowPhoto:   boolQ(r, "photo", true),
-		ShowLogo:    boolQ(r, "logo", true),
-		ShowSocials: boolQ(r, "socials", true),
-		ShowCard:    boolQ(r, "card", true),
-		CardLabel:   trimLen(q.Get("card_label"), 60),
-		Disclaimer:  trimLen(disclaimer, 600),
+	show := map[string]bool{}
+	for _, f := range signature.Fields {
+		if q.Has(f) {
+			show[f] = boolQ(r, f, true)
+		}
+	}
+	atoi := func(k string) int { n, _ := strconv.Atoi(q.Get(k)); return n }
+	pub := s.cfg.PublicBaseURL + "/" + c.PublicID
+	assets := signature.Assets{
+		CardURL:     s.cardPublicURL(c) + "?src=email",
+		PhotoURL:    abs(a.Avatar),
+		LogoURL:     abs(a.Logo),
+		LogoDarkURL: abs(a.LogoDark),
+		BannerURL:   abs(a.Banner),
+		QRURL:       pub + "/qr.png?size=240&v=" + strconv.FormatInt(c.UpdatedAt.Unix(), 10),
+		VCardURL:    pub + "/vcard.vcf",
+	}
+	if s.cfg.AppleWalletEnabled() {
+		assets.AppleURL = pub + "/wallet.pkpass"
+	}
+	if s.cfg.GoogleWalletEnabled() {
+		assets.GoogleURL = pub + "/wallet/google"
+	}
+	return signature.Render(d, assets, signature.Options{
+		Layout:       q.Get("layout"),
+		Show:         show,
+		PhotoShape:   q.Get("photo_shape"),
+		PhotoSize:    atoi("photo_size"),
+		LogoWidth:    atoi("logo_width"),
+		Font:         q.Get("font"),
+		NameSize:     atoi("name_size"),
+		TextSize:     atoi("text_size"),
+		Color:        color,
+		TextColor:    q.Get("text"),
+		LinkColor:    q.Get("link"),
+		DividerColor: q.Get("divider_color"),
+		SocialStyle:  q.Get("social_style"),
+		SocialSize:   atoi("social_size"),
+		Divider:      q.Get("divider"),
+		CardLabel:    trimLen(q.Get("card_label"), 60),
+		CTAText:      trimLen(q.Get("cta_text"), 60),
+		CTAURL:       trimLen(q.Get("cta_url"), 500),
+		Banner:       boolQ(r, "banner", false),
+		Disclaimer:   trimLen(disclaimer, 800),
+		Spacing:      q.Get("spacing"),
+		Background:   q.Get("background"),
 	})
 }
 
@@ -147,13 +177,15 @@ func (s *Server) handleCardSignature(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"html": frag})
 		return
 	}
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline'; frame-ancestors 'self'; sandbox allow-popups allow-popups-to-escape-sandbox")
+	// No script can run (default-src 'none', no allow-scripts), so allow-same-origin
+	// only lets the app measure the document to size the preview frame.
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self' https: http: data:; style-src 'unsafe-inline'; frame-ancestors 'self'; sandbox allow-same-origin allow-popups allow-popups-to-escape-sandbox")
 	w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if r.URL.Query().Get("download") == "1" {
-		w.Header().Set("Content-Disposition", `attachment; filename="signature.htm"`)
+		w.Header().Set("Content-Disposition", `attachment; filename="signature.html"`)
 	}
-	_, _ = w.Write([]byte(signature.Document(frag)))
+	_, _ = w.Write([]byte(signature.Document(frag, r.URL.Query().Get("dark") == "1")))
 }
 
 // --- virtual background ---
@@ -181,12 +213,11 @@ func (s *Server) handleVirtualBackground(w http.ResponseWriter, r *http.Request)
 	}
 	if boolQ(r, "logo", true) {
 		brand := s.brandOf(r, c.OrganizationID)
-		var logoPath string
-		if c.LogoPath != nil {
-			logoPath = *c.LogoPath
-		} else if brand != nil && brand.LogoURL != "" {
-			logoPath = s.brandLogoPath(c.OrganizationID.String())
+		bg := map[string]string{"light": "#ffffff", "dark": "#0f172a"}[opts.Style]
+		if bg == "" {
+			bg = c.Color1
 		}
+		logoPath := s.logoFileOn(c, brand, bg)
 		if logoPath != "" {
 			if f, err := os.Open(logoPath); err == nil {
 				if img, _, err := image.Decode(f); err == nil {
@@ -268,4 +299,89 @@ func (s *Server) handlePublicGoogleWallet(w http.ResponseWriter, r *http.Request
 	}
 	s.track(r, c, "wallet.google", nil)
 	http.Redirect(w, r, u, http.StatusFound)
+}
+
+// --- saved virtual background design ---
+
+var vbgTemplates = map[string]bool{"minimal": true, "gradient": true, "blur": true, "block": true, "geometric": true,
+	"corporate": true, "mono": true, "watermark": true, "lowerthird": true, "qrcorner": true}
+
+// validVbgOptions checks the options drawn by the client renderer. Unknown keys
+// are dropped, so the stored JSON stays small and predictable.
+func validVbgOptions(in map[string]interface{}) (map[string]interface{}, error) {
+	enums := map[string][]string{
+		"template": nil, "tone": {"light", "dark"}, "side": {"left", "right"},
+		"font":    {"inter", "poppins", "roboto", "source-serif", "playfair", "jetbrains"},
+		"logoPos": {"tl", "tr", "bl", "br", "none"}, "preset": {"fhd", "hd", "uhd", "teams", "zoom", "meet"},
+		"format": {"png", "jpg"},
+	}
+	out := map[string]interface{}{}
+	for k, v := range in {
+		switch k {
+		case "template":
+			if s, _ := v.(string); vbgTemplates[s] {
+				out[k] = s
+			} else {
+				return nil, validationError("modèle de fond inconnu")
+			}
+		case "tone", "side", "font", "logoPos", "preset", "format":
+			s, _ := v.(string)
+			ok := false
+			for _, e := range enums[k] {
+				ok = ok || e == s
+			}
+			if !ok {
+				return nil, validationError("option de fond invalide : " + k)
+			}
+			out[k] = s
+		case "color1", "color2", "accent":
+			s, _ := v.(string)
+			if !carddata.ValidHexColor(s) {
+				return nil, validationError("couleur de fond invalide")
+			}
+			out[k] = strings.ToLower(s)
+		case "gradient", "showName", "showJob", "showCompany", "showContact", "qr", "mirror":
+			b, ok := v.(bool)
+			if !ok {
+				return nil, validationError("option de fond invalide : " + k)
+			}
+			out[k] = b
+		case "logoSize":
+			n, ok := v.(float64)
+			if !ok || n < 40 || n > 400 {
+				return nil, validationError("taille de logo invalide")
+			}
+			out[k] = int(n)
+		}
+	}
+	if _, ok := out["template"]; !ok {
+		return nil, validationError("modèle de fond requis")
+	}
+	return out, nil
+}
+
+func (s *Server) handleSetVbgOptions(w http.ResponseWriter, r *http.Request) {
+	c, acc, ok := s.loadCard(w, r)
+	if !ok {
+		return
+	}
+	var in map[string]interface{}
+	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
+	if err := readJSON(r, &in); err != nil {
+		badRequest(w, "requête invalide")
+		return
+	}
+	opts, err := validVbgOptions(in)
+	if err != nil {
+		badRequest(w, err.Error())
+		return
+	}
+	raw, _ := json.Marshal(opts)
+	if err := s.store.SetCardVbgOptions(r.Context(), c.ID, raw); err != nil {
+		s.storeError(w, r, err)
+		return
+	}
+	s.audit(r, "card.vbg_saved", "card", c.ID.String(), &c.OrganizationID, map[string]interface{}{"template": opts["template"]})
+	updated, _ := s.store.GetCard(r.Context(), c.ID)
+	writeJSON(w, http.StatusOK, s.viewCard(r, updated, acc))
 }

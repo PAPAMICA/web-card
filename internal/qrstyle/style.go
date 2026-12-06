@@ -39,8 +39,11 @@ var (
 
 // Default is the style used when a card has never been customised.
 func Default(color string) Style {
-	if _, ok := palette.ParseHex(color); !ok {
+	// Light card colours would make an unreadable code.
+	if c, ok := palette.ParseHex(color); !ok || palette.Contrast(c, palette.White) < 4.5 {
 		color = "#0f172a"
+	} else {
+		color = c.Hex()
 	}
 	return Style{Dots: "rounded", Corners: "extra-rounded", CornerDots: "dot", Color: color, Color2: color, Gradient: "none",
 		EyeFrame: color, EyeCenter: color, Background: "#ffffff", Margin: 12, Logo: "none"}
@@ -65,6 +68,12 @@ func Parse(raw json.RawMessage, color string) Style {
 	}
 	b, _ := json.Marshal(in)
 	_ = json.Unmarshal(b, &st)
+	// Unset secondary colours follow the module colour.
+	for k, p := range map[string]*string{"color2": &st.Color2, "eyeFrame": &st.EyeFrame, "eyeCenter": &st.EyeCenter} {
+		if _, ok := in[k]; !ok {
+			*p = st.Color
+		}
+	}
 	st.normalize(color)
 	return st
 }

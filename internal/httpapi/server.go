@@ -146,6 +146,7 @@ func (s *Server) Router() http.Handler {
 	r.Get(p+"/wallet.pkpass", s.withPublicID(s.handlePublicApplePass))
 	r.Get(p+"/wallet/google", s.withPublicID(s.handlePublicGoogleWallet))
 	r.Get(p+"/qr.png", s.withPublicID(s.handlePublicQR))
+	r.Get(p+"/qr.svg", s.withPublicID(s.handlePublicQRSVG))
 	r.Get(p+"/og.png", s.withPublicID(s.handlePublicOGImage))
 	r.Get(p+"/embed", s.withPublicID(s.handlePublicEmbed))
 	r.Get(p+"/assets/{file}", s.withPublicID(s.handlePublicAsset))

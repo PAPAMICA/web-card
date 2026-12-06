@@ -214,6 +214,15 @@ type Invitation struct {
 	CreatedBy      string         `json:"created_by"`
 	CreatedAt      time.Time      `json:"created_at"`
 	Status         string         `json:"status"`
+	Locale         string         `json:"locale"`
+	Cards          []InvitedCard  `json:"cards"`
+}
+
+// InvitedCard is a card handed over to the invited user when the invitation is accepted.
+type InvitedCard struct {
+	ID       uuid.UUID `json:"id"`
+	PublicID string    `json:"public_id"`
+	Label    string    `json:"label"`
 }
 
 func (s *Store) CreateInvitation(ctx context.Context, orgID uuid.UUID, email string, role models.OrgRole, tokenHash string, expires time.Time, createdBy uuid.UUID) (uuid.UUID, error) {
@@ -257,13 +266,19 @@ func (s *Store) RevokeInvitation(ctx context.Context, id uuid.UUID) error {
 }
 
 const invitationCols = `i.id, i.organization_id, o.name, i.email, i.role, i.expires_at, i.accepted_at, i.revoked_at,
-	COALESCE(u.email, ''), i.created_at`
+	COALESCE(u.email, ''), i.created_at, i.locale,
+	COALESCE((SELECT json_agg(json_build_object('id', c.id, 'public_id', c.public_id,
+		'label', COALESCE(NULLIF(c.label, ''), NULLIF(trim(concat_ws(' ', c.data->>'firstname', c.data->>'lastname')), ''), c.public_id)) ORDER BY c.public_id)
+		FROM invitation_cards ic JOIN contact_cards c ON c.id = ic.card_id WHERE ic.invitation_id = i.id), '[]')`
 
 func scanInvitation(row pgx.Row) (*Invitation, error) {
 	var i Invitation
-	if err := row.Scan(&i.ID, &i.OrganizationID, &i.OrgName, &i.Email, &i.Role, &i.ExpiresAt, &i.AcceptedAt, &i.RevokedAt, &i.CreatedBy, &i.CreatedAt); err != nil {
+	var cards []byte
+	if err := row.Scan(&i.ID, &i.OrganizationID, &i.OrgName, &i.Email, &i.Role, &i.ExpiresAt, &i.AcceptedAt, &i.RevokedAt, &i.CreatedBy, &i.CreatedAt, &i.Locale, &cards); err != nil {
 		return nil, err
 	}
+	i.Cards = []InvitedCard{}
+	_ = json.Unmarshal(cards, &i.Cards)
 	switch {
 	case i.AcceptedAt != nil:
 		i.Status = "accepted"
@@ -304,12 +319,38 @@ func (s *Store) ListInvitations(ctx context.Context, orgID *uuid.UUID) ([]Invita
 	return out, rows.Err()
 }
 
+// SetInvitationDetails records the e-mail language and the cards pre-assigned to the invitee.
+func (s *Store) SetInvitationDetails(ctx context.Context, id uuid.UUID, locale string, cardIDs []uuid.UUID) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `UPDATE invitations SET locale = $2 WHERE id = $1`, id, locale); err != nil {
+		return err
+	}
+	for _, c := range cardIDs {
+		if _, err := tx.Exec(ctx, `INSERT INTO invitation_cards (invitation_id, card_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, id, c); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
 // AcceptInvitation consumes the token, ensures the invited user exists and adds the
 // membership. The token proves ownership of the e-mail address, like a magic link.
 func (s *Store) AcceptInvitation(ctx context.Context, tokenHash string) (*models.User, uuid.UUID, error) {
+	u, orgID, _, err := s.AcceptInvitationCards(ctx, tokenHash)
+	return u, orgID, err
+}
+
+// AcceptInvitationCards is AcceptInvitation that also hands over the pre-assigned
+// cards (moved into the invitation organisation, owned by the new member) and
+// returns their ids.
+func (s *Store) AcceptInvitationCards(ctx context.Context, tokenHash string) (*models.User, uuid.UUID, []uuid.UUID, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return nil, uuid.Nil, err
+		return nil, uuid.Nil, nil, err
 	}
 	defer tx.Rollback(ctx)
 	var invID, orgID uuid.UUID
@@ -322,7 +363,7 @@ func (s *Store) AcceptInvitation(ctx context.Context, tokenHash string) (*models
 		  AND i.expires_at > now() AND o.disabled_at IS NULL
 		FOR UPDATE OF i`, tokenHash).Scan(&invID, &orgID, &role, &email)
 	if err != nil {
-		return nil, uuid.Nil, err
+		return nil, uuid.Nil, nil, err
 	}
 	var userID uuid.UUID
 	err = tx.QueryRow(ctx, `
@@ -330,14 +371,14 @@ func (s *Store) AcceptInvitation(ctx context.Context, tokenHash string) (*models
 		ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
 		RETURNING id`, normalizeEmail(email)).Scan(&userID)
 	if err != nil {
-		return nil, uuid.Nil, err
+		return nil, uuid.Nil, nil, err
 	}
 	var disabled *time.Time
 	if err := tx.QueryRow(ctx, `SELECT disabled_at FROM users WHERE id = $1`, userID).Scan(&disabled); err != nil {
-		return nil, uuid.Nil, err
+		return nil, uuid.Nil, nil, err
 	}
 	if disabled != nil {
-		return nil, uuid.Nil, ErrForbidden
+		return nil, uuid.Nil, nil, ErrForbidden
 	}
 	// Never downgrade an existing owner through an invitation.
 	if _, err := tx.Exec(ctx, `
@@ -345,16 +386,35 @@ func (s *Store) AcceptInvitation(ctx context.Context, tokenHash string) (*models
 		ON CONFLICT (organization_id, user_id) DO UPDATE SET role =
 			CASE WHEN organization_members.role = 'owner' THEN organization_members.role ELSE EXCLUDED.role END`,
 		orgID, userID, role); err != nil {
-		return nil, uuid.Nil, err
+		return nil, uuid.Nil, nil, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE invitations SET accepted_at = now(), accepted_by = $2 WHERE id = $1`, invID, userID); err != nil {
-		return nil, uuid.Nil, err
+		return nil, uuid.Nil, nil, err
+	}
+	rows, err := tx.Query(ctx, `UPDATE contact_cards SET organization_id = $2, owner_user_id = $3,
+			design_id = CASE WHEN owner_user_id IS NOT DISTINCT FROM $3 THEN design_id ELSE NULL END, updated_at = now()
+		WHERE id IN (SELECT card_id FROM invitation_cards WHERE invitation_id = $1) AND deleted_at IS NULL RETURNING id`, invID, orgID, userID)
+	if err != nil {
+		return nil, uuid.Nil, nil, err
+	}
+	var cards []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, uuid.Nil, nil, err
+		}
+		cards = append(cards, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, uuid.Nil, nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return nil, uuid.Nil, err
+		return nil, uuid.Nil, nil, err
 	}
 	u, err := s.GetUserByID(ctx, userID)
-	return u, orgID, err
+	return u, orgID, cards, err
 }
 
 // --- brand ---

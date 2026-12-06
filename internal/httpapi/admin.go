@@ -319,6 +319,7 @@ func (s *Server) handleAdminCreateInvitation(w http.ResponseWriter, r *http.Requ
 		Email          string         `json:"email"`
 		Role           models.OrgRole `json:"role"`
 		Lang           string         `json:"lang"`
+		CardIDs        []uuid.UUID    `json:"card_ids"`
 	}
 	if err := readJSON(r, &body); err != nil {
 		badRequest(w, "requête invalide")
@@ -336,13 +337,121 @@ func (s *Server) handleAdminCreateInvitation(w http.ResponseWriter, r *http.Requ
 	if body.Role == "" {
 		body.Role = models.RoleMember
 	}
-	id, err := s.inviteAndMail(r, body.OrganizationID, email, body.Role, body.Lang)
+	if !s.cardsExist(w, r, body.CardIDs) {
+		return
+	}
+	id, err := s.inviteAndMail(r, body.OrganizationID, email, body.Role, body.Lang, body.CardIDs...)
 	if err != nil {
 		s.invitationError(w, r, err)
 		return
 	}
-	s.audit(r, "invitation.created", "invitation", id.String(), &body.OrganizationID, map[string]interface{}{"email": email, "role": body.Role})
+	s.audit(r, "invitation.created", "invitation", id.String(), &body.OrganizationID, map[string]interface{}{"email": email, "role": body.Role, "cards": len(body.CardIDs)})
 	writeJSON(w, http.StatusCreated, map[string]string{"id": id.String()})
+}
+
+func (s *Server) cardsExist(w http.ResponseWriter, r *http.Request, ids []uuid.UUID) bool {
+	if len(ids) > 200 {
+		badRequest(w, "trop de cartes sélectionnées")
+		return false
+	}
+	for _, id := range ids {
+		c, err := s.store.GetCard(r.Context(), id)
+		if err != nil || c.DeletedAt != nil {
+			badRequest(w, "carte inconnue ou supprimée")
+			return false
+		}
+	}
+	return true
+}
+
+// handleAdminAssignCards gives one or several cards to a user: an existing
+// account (by id or e-mail) becomes their owner right away, an unknown e-mail
+// receives an invitation and gets the cards when accepting it.
+func (s *Server) handleAdminAssignCards(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		CardIDs        []uuid.UUID    `json:"card_ids"`
+		OrganizationID uuid.UUID      `json:"organization_id"`
+		UserID         *uuid.UUID     `json:"user_id"`
+		Email          string         `json:"email"`
+		Role           models.OrgRole `json:"role"`
+		Lang           string         `json:"lang"`
+	}
+	if err := readJSON(r, &body); err != nil || len(body.CardIDs) == 0 {
+		badRequest(w, "sélectionnez au moins une carte")
+		return
+	}
+	if !s.cardsExist(w, r, body.CardIDs) {
+		return
+	}
+	if _, err := s.store.GetOrganization(r.Context(), body.OrganizationID); err != nil {
+		badRequest(w, "organisation inconnue")
+		return
+	}
+	if body.Role == "" {
+		body.Role = models.RoleMember
+	}
+	if !models.ValidOrgRole(body.Role) {
+		badRequest(w, "rôle invalide")
+		return
+	}
+	var target *models.User
+	switch {
+	case body.UserID != nil:
+		u, err := s.store.GetUserByID(r.Context(), *body.UserID)
+		if err != nil {
+			badRequest(w, "utilisateur inconnu")
+			return
+		}
+		target = u
+	default:
+		email := strings.ToLower(strings.TrimSpace(body.Email))
+		if !validEmail(email) {
+			jsonError(w, http.StatusBadRequest, "invalid_email", "adresse e-mail invalide")
+			return
+		}
+		u, err := s.store.GetUserByEmail(r.Context(), email)
+		if err != nil && !store.IsNoRows(err) {
+			s.internalError(w, r, err)
+			return
+		}
+		if err != nil {
+			id, err := s.inviteAndMail(r, body.OrganizationID, email, body.Role, body.Lang, body.CardIDs...)
+			if err != nil {
+				s.invitationError(w, r, err)
+				return
+			}
+			s.audit(r, "invitation.created", "invitation", id.String(), &body.OrganizationID, map[string]interface{}{"email": email, "role": body.Role, "cards": len(body.CardIDs)})
+			writeJSON(w, http.StatusOK, map[string]interface{}{"status": "invited", "invitation_id": id.String(), "cards": len(body.CardIDs)})
+			return
+		}
+		target = u
+	}
+	if target.DisabledAt != nil {
+		badRequest(w, "ce compte est désactivé")
+		return
+	}
+	// The owner must belong to the organisation; never downgrade an existing role.
+	if _, member, err := s.store.UserOrgRole(r.Context(), body.OrganizationID, target.ID); err != nil {
+		s.internalError(w, r, err)
+		return
+	} else if !member {
+		if err := s.store.AddOrgMember(r.Context(), body.OrganizationID, target.ID, body.Role); err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		s.audit(r, "member.added", "user", target.ID.String(), &body.OrganizationID, map[string]interface{}{"role": body.Role, "via": "card_assignment"})
+	}
+	for _, id := range body.CardIDs {
+		c, _ := s.store.GetCard(r.Context(), id)
+		if err := s.store.TransferCard(r.Context(), id, body.OrganizationID, &target.ID); err != nil {
+			s.storeError(w, r, err)
+			return
+		}
+		s.audit(r, "card.assigned", "card", id.String(), &body.OrganizationID, map[string]interface{}{
+			"public_id": c.PublicID, "owner": target.ID.String(), "email": target.Email, "from_org": c.OrganizationID.String(),
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"status": "assigned", "user_id": target.ID.String(), "cards": len(body.CardIDs)})
 }
 
 func (s *Server) adminInvitation(w http.ResponseWriter, r *http.Request) (*store.Invitation, bool) {
@@ -481,7 +590,7 @@ func (s *Server) handleAdminRejectRequest(w http.ResponseWriter, r *http.Request
 		s.sendMail(auth.Message{
 			To:      req.Email,
 			Subject: tr(lang, "Votre demande d'accès à WebCard", "Your WebCard access request"),
-			HTML: emailLayout(tr(lang, "Demande d'accès", "Access request"),
+			HTML: s.emailLayout(lang, tr(lang, "Demande d'accès", "Access request"),
 				tr(lang, "Nous ne pouvons pas donner suite à votre demande pour le moment. WebCard est réservé aux clients de "+s.cfg.LegalCompany+". N'hésitez pas à nous contacter pour en savoir plus.",
 					"We cannot follow up on your request at the moment. WebCard is reserved for "+s.cfg.LegalCompany+" clients. Feel free to contact us to learn more."),
 				tr(lang, "Nous contacter", "Contact us"), s.cfg.PublicBaseURL+map[string]string{"fr": "/contact", "en": "/en/contact"}[lang], ""),
@@ -557,7 +666,7 @@ func (s *Server) handleAdminSMTPTest(w http.ResponseWriter, r *http.Request) {
 	// Synchronous on purpose: the administrator needs the real SMTP error.
 	err := s.mailer.Send(auth.Message{
 		To: to, Subject: "Test SMTP WebCard",
-		HTML: emailLayout("Test SMTP", "Si vous lisez ce message, l'envoi d'e-mails de WebCard fonctionne.", "Ouvrir WebCard", s.cfg.PublicBaseURL+"/admin", ""),
+		HTML: s.emailLayout("fr", "Test SMTP", "Si vous lisez ce message, l'envoi d'e-mails de WebCard fonctionne.", "Ouvrir WebCard", s.cfg.PublicBaseURL+"/admin", ""),
 	})
 	s.audit(r, "admin.smtp_test", "system", "smtp", nil, map[string]interface{}{"to": to, "ok": err == nil})
 	if err != nil {

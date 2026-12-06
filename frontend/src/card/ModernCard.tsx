@@ -19,6 +19,7 @@ export function ModernCard({ card, mode }: { card: PublicCard; mode: CardMode })
   const ref = useCssVars<HTMLDivElement>({
     '--c1': card.color1,
     '--c2': card.color2,
+    '--accent': card.accent_color || null,
     '--banner': card.assets.banner ? `url("${card.assets.banner}")` : null,
   })
   const phones = (d.phones ?? []).filter((p) => p.value)
@@ -38,9 +39,7 @@ export function ModernCard({ card, mode }: { card: PublicCard; mode: CardMode })
 
   return (
     <div ref={ref} className={cx('wc-card', `wc-theme-${card.theme}`, fontClass(card.font_family), `wc-mode-${card.color_mode || 'light'}`, mode === 'thumb' && 'wc-thumb')}>
-      <div className={cx('wc-banner', card.assets.banner && 'wc-banner-img')}>
-        {card.assets.logo && <img className="wc-logo" src={card.assets.logo} alt="" />}
-      </div>
+      <div className={cx('wc-banner', card.assets.banner && 'wc-banner-img')} />
       <div className="wc-head">
         <div className="wc-avatar">{card.assets.avatar ? <img src={card.assets.avatar} alt={name} /> : <span>{initials(d)}</span>}</div>
         <h1 className="wc-name">
@@ -52,6 +51,7 @@ export function ModernCard({ card, mode }: { card: PublicCard; mode: CardMode })
         {jobLine && <p className="wc-job">{jobLine}</p>}
         {str(d.company) && displayName(d) !== str(d.company) && <p className="wc-company">{str(d.company)}</p>}
         {str(d.headline) && <p className="wc-headline">{str(d.headline)}</p>}
+        {card.assets.logo && <img className="wc-logo" src={card.assets.logo} alt={str(d.company) || ''} />}
       </div>
 
       <div className="wc-actions">
@@ -173,7 +173,7 @@ export function ModernCard({ card, mode }: { card: PublicCard; mode: CardMode })
 
       {d.show_qr !== false && mode !== 'thumb' && (
         <div className="wc-qr">
-          {live ? <img src={`/${card.public_id}/qr.png?size=240`} alt={t('card.qrAlt')} width={120} height={120} loading="lazy" /> : <IconQr size={72} />}
+          {live ? <img src={`${card.links.qr}${card.links.qr.includes('?') ? '&' : '?'}size=240`} alt={t('card.qrAlt')} width={120} height={120} loading="lazy" /> : <IconQr size={72} />}
         </div>
       )}
 

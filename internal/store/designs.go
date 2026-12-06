@@ -22,6 +22,7 @@ type Design struct {
 	IncludeLogo   bool      `json:"include_logo"`
 	IncludeBanner bool      `json:"include_banner"`
 	LogoPath      *string   `json:"-"`
+	LogoDarkPath  *string   `json:"-"`
 	BannerPath    *string   `json:"-"`
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
@@ -29,13 +30,13 @@ type Design struct {
 }
 
 const designCols = `d.id, d.owner_user_id, d.name, d.theme, d.color_mode, d.color1, d.color2, d.accent_color, d.font_family,
-	d.include_logo, d.include_banner, d.logo_path, d.banner_path, d.created_at, d.updated_at,
+	d.include_logo, d.include_banner, d.logo_path, d.banner_path, d.logo_dark_path, d.created_at, d.updated_at,
 	(SELECT count(*) FROM contact_cards c WHERE c.design_id = d.id AND c.deleted_at IS NULL)`
 
 func scanDesign(row pgx.Row) (*Design, error) {
 	var d Design
 	err := row.Scan(&d.ID, &d.OwnerUserID, &d.Name, &d.Theme, &d.ColorMode, &d.Color1, &d.Color2, &d.AccentColor, &d.FontFamily,
-		&d.IncludeLogo, &d.IncludeBanner, &d.LogoPath, &d.BannerPath, &d.CreatedAt, &d.UpdatedAt, &d.CardCount)
+		&d.IncludeLogo, &d.IncludeBanner, &d.LogoPath, &d.BannerPath, &d.LogoDarkPath, &d.CreatedAt, &d.UpdatedAt, &d.CardCount)
 	if err != nil {
 		return nil, err
 	}
@@ -65,9 +66,9 @@ func (s *Store) GetDesign(ctx context.Context, id uuid.UUID) (*Design, error) {
 
 func (s *Store) CreateDesign(ctx context.Context, d Design) (*Design, error) {
 	var id uuid.UUID
-	err := s.pool.QueryRow(ctx, `INSERT INTO card_designs (owner_user_id, name, theme, color_mode, color1, color2, accent_color, font_family, include_logo, include_banner, logo_path, banner_path)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
-		d.OwnerUserID, d.Name, d.Theme, d.ColorMode, d.Color1, d.Color2, d.AccentColor, d.FontFamily, d.IncludeLogo, d.IncludeBanner, d.LogoPath, d.BannerPath).Scan(&id)
+	err := s.pool.QueryRow(ctx, `INSERT INTO card_designs (owner_user_id, name, theme, color_mode, color1, color2, accent_color, font_family, include_logo, include_banner, logo_path, banner_path, logo_dark_path)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
+		d.OwnerUserID, d.Name, d.Theme, d.ColorMode, d.Color1, d.Color2, d.AccentColor, d.FontFamily, d.IncludeLogo, d.IncludeBanner, d.LogoPath, d.BannerPath, d.LogoDarkPath).Scan(&id)
 	if err != nil {
 		return nil, err
 	}
@@ -76,8 +77,8 @@ func (s *Store) CreateDesign(ctx context.Context, d Design) (*Design, error) {
 
 func (s *Store) UpdateDesign(ctx context.Context, d Design) error {
 	ct, err := s.pool.Exec(ctx, `UPDATE card_designs SET name = $2, theme = $3, color_mode = $4, color1 = $5, color2 = $6, accent_color = $7,
-		font_family = $8, include_logo = $9, include_banner = $10, logo_path = $11, banner_path = $12, updated_at = now() WHERE id = $1`,
-		d.ID, d.Name, d.Theme, d.ColorMode, d.Color1, d.Color2, d.AccentColor, d.FontFamily, d.IncludeLogo, d.IncludeBanner, d.LogoPath, d.BannerPath)
+		font_family = $8, include_logo = $9, include_banner = $10, logo_path = $11, banner_path = $12, logo_dark_path = $13, updated_at = now() WHERE id = $1`,
+		d.ID, d.Name, d.Theme, d.ColorMode, d.Color1, d.Color2, d.AccentColor, d.FontFamily, d.IncludeLogo, d.IncludeBanner, d.LogoPath, d.BannerPath, d.LogoDarkPath)
 	if err == nil && ct.RowsAffected() == 0 {
 		return pgx.ErrNoRows
 	}

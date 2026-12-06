@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/skip2/go-qrcode"
 
 	"github.com/PAPAMICA/web-card/internal/carddata"
 	cmw "github.com/PAPAMICA/web-card/internal/middleware"
@@ -153,6 +152,7 @@ type publicCard struct {
 	ColorMode  string            `json:"color_mode"`
 	Color1     string            `json:"color1"`
 	Color2     string            `json:"color2"`
+	Accent     string            `json:"accent_color,omitempty"`
 	FontFamily string            `json:"font_family"`
 	Profile    string            `json:"profile"`
 	VideoURL   string            `json:"video_url,omitempty"`
@@ -181,11 +181,11 @@ func (s *Server) publicCardJSON(r *http.Request, c *models.ContactCard) publicCa
 	a := s.assetsOf(c, d, brand)
 	pc := publicCard{
 		PublicID: c.PublicID, URL: s.cardPublicURL(c), Theme: c.Theme, ColorMode: c.ColorMode,
-		Color1: c.Color1, Color2: c.Color2, FontFamily: c.FontFamily, Profile: string(c.Profile),
+		Color1: c.Color1, Color2: c.Color2, Accent: c.AccentColor, FontFamily: c.FontFamily, Profile: string(c.Profile),
 		Data: d, Assets: a, Wallet: map[string]bool{},
 		Links: map[string]string{
 			"vcard": "/" + c.PublicID + "/vcard.vcf",
-			"qr":    "/" + c.PublicID + "/qr.png",
+			"qr":    "/" + c.PublicID + "/qr.png?v=" + strconv.FormatInt(c.UpdatedAt.Unix(), 10),
 		},
 	}
 	if c.Slug != nil {
@@ -345,32 +345,6 @@ func isColorLight(hex string) bool {
 
 // --- QR & OG images ---
 
-func (s *Server) handlePublicQR(w http.ResponseWriter, r *http.Request, c *models.ContactCard) {
-	size, _ := strconv.Atoi(r.URL.Query().Get("size"))
-	if size < 128 || size > 2048 {
-		size = 512
-	}
-	fg := vbackground.ParseHex(r.URL.Query().Get("fg"), color.RGBA{0, 0, 0, 255})
-	bg := vbackground.ParseHex(r.URL.Query().Get("bg"), color.RGBA{255, 255, 255, 255})
-	q, err := qrcode.New(s.cardPublicURL(c)+"?src=qr", qrcode.Medium)
-	if err != nil {
-		s.internalError(w, r, err)
-		return
-	}
-	q.ForegroundColor, q.BackgroundColor = fg, bg
-	b, err := q.PNG(size)
-	if err != nil {
-		s.internalError(w, r, err)
-		return
-	}
-	w.Header().Set("Content-Type", "image/png")
-	w.Header().Set("Cache-Control", "public, max-age=3600")
-	if r.URL.Query().Get("download") == "1" {
-		w.Header().Set("Content-Disposition", `attachment; filename="qr-`+c.PublicID+`.png"`)
-	}
-	_, _ = w.Write(b)
-}
-
 func (s *Server) handlePublicOGImage(w http.ResponseWriter, r *http.Request, c *models.ContactCard) {
 	d := carddata.Parse(c.Data)
 	name := carddata.DisplayName(d)
@@ -427,7 +401,9 @@ func (s *Server) serveCardFile(w http.ResponseWriter, r *http.Request, c *models
 	h.Set("Content-Type", ct)
 	// Files are images; the sandbox neutralises anything else (e.g. legacy SVG).
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
-	h.Set("Cross-Origin-Resource-Policy", "same-site")
+	// Card images are embedded by e-mail signatures, webmails and the sandboxed
+	// signature preview (opaque origin), so they must be loadable cross-origin.
+	h.Set("Cross-Origin-Resource-Policy", "cross-origin")
 	h.Set("Cache-Control", "public, max-age=86400")
 	if ct == "image/svg+xml" {
 		h.Set("Content-Disposition", "attachment")
@@ -474,6 +450,7 @@ func (s *Server) handleBrandAsset(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", ct)
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	http.ServeFile(w, r, full)
 }

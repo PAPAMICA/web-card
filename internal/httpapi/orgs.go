@@ -159,43 +159,53 @@ func (s *Server) handleRemoveMember(w http.ResponseWriter, r *http.Request) {
 
 // --- invitations ---
 
-func (s *Server) inviteAndMail(r *http.Request, orgID uuid.UUID, email string, role models.OrgRole, lang string) (uuid.UUID, error) {
+func (s *Server) inviteAndMail(r *http.Request, orgID uuid.UUID, email string, role models.OrgRole, lang string, cardIDs ...uuid.UUID) (uuid.UUID, error) {
 	u := userFromCtx(r.Context())
 	token, err := auth.RandomToken(32)
 	if err != nil {
 		return uuid.Nil, err
 	}
+	if lang != "en" {
+		lang = "fr"
+	}
 	id, err := s.store.CreateInvitation(r.Context(), orgID, email, role, auth.HashToken(token), time.Now().Add(s.cfg.InvitationTTL), u.ID)
 	if err != nil {
 		return uuid.Nil, err
 	}
-	s.mailInvitation(r, orgID, email, token, lang)
+	if err := s.store.SetInvitationDetails(r.Context(), id, lang, cardIDs); err != nil {
+		return uuid.Nil, err
+	}
+	inv, err := s.store.GetInvitation(r.Context(), id)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	s.mailInvitation(r, inv, token)
 	return id, nil
 }
 
-func (s *Server) mailInvitation(r *http.Request, orgID uuid.UUID, email, token, lang string) {
-	org, _ := s.store.GetOrganization(r.Context(), orgID)
-	orgName := "WebCard"
-	if org != nil {
-		orgName = org.Name
-	}
+// mailInvitation sends the invitation in the language chosen when it was created.
+func (s *Server) mailInvitation(r *http.Request, inv *store.Invitation, token string) {
+	lang := inv.Locale
 	if lang != "en" {
 		lang = "fr"
 	}
-	link := s.cfg.PublicBaseURL + "/invite?token=" + token + "&lang=" + lang
-	days := int(s.cfg.InvitationTTL.Hours() / 24)
-	subject := tr(lang, "Invitation à rejoindre "+orgName+" sur WebCard", "Invitation to join "+orgName+" on WebCard")
-	intro := tr(lang,
-		fmt.Sprintf("%s vous propose WebCard, la carte de visite numérique offerte à ses clients. Vous êtes invité(e) à rejoindre l'espace « %s ». Cette invitation est valable %d jours.", s.cfg.LegalCompany, orgName, days),
-		fmt.Sprintf("%s offers WebCard, the digital business card provided to its clients. You are invited to join the “%s” space. This invitation is valid for %d days.", s.cfg.LegalCompany, orgName, days))
-	if !s.mailer.Configured() {
-		s.log.Warn("SMTP non configuré : lien d'invitation affiché dans les logs", "to", email, "link", link)
+	inviter := ""
+	if u := userFromCtx(r.Context()); u != nil {
+		inviter = u.DisplayName
+		if inviter == "" {
+			inviter = u.Email
+		}
+		if u.IsSuperAdmin {
+			inviter = ""
+		}
 	}
-	s.sendMail(auth.Message{
-		To: email, Subject: subject,
-		HTML: emailLayout(subject, intro, tr(lang, "Accepter l'invitation", "Accept invitation"), link, tr(lang, "Si vous ne vous attendiez pas à cette invitation, ignorez ce message.", "If you were not expecting this invitation, you can ignore this e-mail.")),
-		Text: intro + "\n\n" + link,
-	}, "invitation")
+	link := s.cfg.PublicBaseURL + "/invite?token=" + token + "&lang=" + lang
+	m := s.invitationMail(lang, inviter, inv.OrgName, inv.Role, inv.Cards, link, inv.ExpiresAt)
+	if !s.mailer.Configured() {
+		s.log.Warn("SMTP non configuré : lien d'invitation affiché dans les logs", "to", inv.Email, "link", link)
+	}
+	subject := tr(lang, "Invitation à rejoindre "+inv.OrgName+" sur WebCard", "Invitation to join "+inv.OrgName+" on WebCard")
+	s.sendMail(auth.Message{To: inv.Email, Subject: subject, HTML: m.HTML(), Text: m.Text()}, "invitation")
 }
 
 func (s *Server) invitationError(w http.ResponseWriter, r *http.Request, err error) {
@@ -276,11 +286,12 @@ func (s *Server) resendInvitation(w http.ResponseWriter, r *http.Request, inv *s
 		s.internalError(w, r, err)
 		return
 	}
-	if _, err := s.store.RefreshInvitation(r.Context(), inv.ID, auth.HashToken(token), time.Now().Add(s.cfg.InvitationTTL)); err != nil {
+	fresh, err := s.store.RefreshInvitation(r.Context(), inv.ID, auth.HashToken(token), time.Now().Add(s.cfg.InvitationTTL))
+	if err != nil {
 		s.storeError(w, r, err)
 		return
 	}
-	s.mailInvitation(r, inv.OrganizationID, inv.Email, token, langOf(r))
+	s.mailInvitation(r, fresh, token)
 	s.audit(r, "invitation.resent", "invitation", inv.ID.String(), &inv.OrganizationID, map[string]interface{}{"email": inv.Email})
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
@@ -348,9 +359,9 @@ func (s *Server) handleSetBrand(w http.ResponseWriter, r *http.Request) {
 	b.Company = trimLen(b.Company, 120)
 	b.LegalFooter = trimLen(b.LegalFooter, 600)
 	current := s.brandOf(r, orgID)
-	b.LogoURL = ""
+	b.LogoURL, b.LogoDarkURL = "", ""
 	if current != nil {
-		b.LogoURL = current.LogoURL
+		b.LogoURL, b.LogoDarkURL = current.LogoURL, current.LogoDarkURL
 	}
 	b.CardTheme, b.SignatureHTML = "", ""
 	if err := s.store.SetOrgBrand(r.Context(), orgID, b); err != nil {
@@ -373,7 +384,12 @@ func (s *Server) handleUploadBrandLogo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
-	p, err := upload.SaveSafeImage(f, filepath.Join(s.cfg.UploadDir, "brand", orgID.String()), "logo", 800, s.cfg.MaxUploadBytes)
+	dark := r.URL.Query().Get("variant") == "dark"
+	name := "logo"
+	if dark {
+		name = "logo_dark"
+	}
+	p, err := upload.SaveSafeImage(f, filepath.Join(s.cfg.UploadDir, "brand", orgID.String()), name, 800, s.cfg.MaxUploadBytes)
 	if err != nil {
 		jsonError(w, http.StatusBadRequest, "upload_invalid", err.Error())
 		return
@@ -382,7 +398,12 @@ func (s *Server) handleUploadBrandLogo(w http.ResponseWriter, r *http.Request) {
 	if cur := s.brandOf(r, orgID); cur != nil {
 		b = *cur
 	}
-	b.LogoURL = fmt.Sprintf("/brand/%s/%s?v=%d", orgID, filepath.Base(p), time.Now().Unix())
+	u := fmt.Sprintf("/brand/%s/%s?v=%d", orgID, filepath.Base(p), time.Now().Unix())
+	if dark {
+		b.LogoDarkURL = u
+	} else {
+		b.LogoURL = u
+	}
 	if err := s.store.SetOrgBrand(r.Context(), orgID, b); err != nil {
 		s.internalError(w, r, err)
 		return
@@ -400,7 +421,11 @@ func (s *Server) handleDeleteBrandLogo(w http.ResponseWriter, r *http.Request) {
 	if cur := s.brandOf(r, orgID); cur != nil {
 		b = *cur
 	}
-	b.LogoURL = ""
+	if r.URL.Query().Get("variant") == "dark" {
+		b.LogoDarkURL = ""
+	} else {
+		b.LogoURL = ""
+	}
 	if err := s.store.SetOrgBrand(r.Context(), orgID, b); err != nil {
 		s.internalError(w, r, err)
 		return

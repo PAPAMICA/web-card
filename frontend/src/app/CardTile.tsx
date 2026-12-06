@@ -20,6 +20,7 @@ export function CardBadges({ card }: { card: Card }) {
       {card.source === 'legacy_import' && <Badge tone="info">{t('cards.legacy')}</Badge>}
       {card.source === 'csv_import' && <Badge>{t('cards.csv')}</Badge>}
       {card.profile === 'personal' && <Badge>{t('cards.personal')}</Badge>}
+      {card.design_name && <Badge tone="brand">{t('designs.badge', { name: card.design_name })}</Badge>}
     </div>
   )
 }

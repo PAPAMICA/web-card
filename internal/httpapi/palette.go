@@ -12,20 +12,47 @@ import (
 
 	_ "golang.org/x/image/webp"
 
+	"github.com/PAPAMICA/web-card/internal/logos"
 	"github.com/PAPAMICA/web-card/internal/models"
 	"github.com/PAPAMICA/web-card/internal/palette"
 )
 
-// logoFile returns the logo used by the card: its own upload or, failing that, the organisation brand logo.
-func (s *Server) logoFile(c *models.ContactCard, brand *models.OrgBrand) string {
-	if brand != nil && brand.LogoURL != "" && (brand.LockLogo || c.LogoPath == nil || *c.LogoPath == "") {
-		name := filepath.Base(strings.SplitN(brand.LogoURL, "?", 2)[0])
-		return filepath.Join(s.cfg.UploadDir, "brand", c.OrganizationID.String(), name)
+// usesBrandLogo reports whether the card shows the organisation logo instead of its own.
+func usesBrandLogo(c *models.ContactCard, brand *models.OrgBrand) bool {
+	return brand != nil && brand.LogoURL != "" && (brand.LockLogo || c.LogoPath == nil || *c.LogoPath == "")
+}
+
+// logoFiles returns the regular and dark-background logo files of the card:
+// its own uploads or, failing that, the organisation brand logos. The dark
+// variant always comes from the same source as the regular one.
+func (s *Server) logoFiles(c *models.ContactCard, brand *models.OrgBrand) (light, dark string) {
+	if usesBrandLogo(c, brand) {
+		dir := filepath.Join(s.cfg.UploadDir, "brand", c.OrganizationID.String())
+		light = filepath.Join(dir, filepath.Base(strings.SplitN(brand.LogoURL, "?", 2)[0]))
+		if brand.LogoDarkURL != "" {
+			dark = filepath.Join(dir, filepath.Base(strings.SplitN(brand.LogoDarkURL, "?", 2)[0]))
+		}
+		return light, dark
 	}
 	if c.LogoPath != nil {
-		return *c.LogoPath
+		light = *c.LogoPath
 	}
-	return ""
+	if c.LogoDarkPath != nil {
+		dark = *c.LogoDarkPath
+	}
+	return light, dark
+}
+
+// logoFile returns the regular logo used by the card.
+func (s *Server) logoFile(c *models.ContactCard, brand *models.OrgBrand) string {
+	light, _ := s.logoFiles(c, brand)
+	return light
+}
+
+// logoFileOn returns the logo suited to the background colour bg.
+func (s *Server) logoFileOn(c *models.ContactCard, brand *models.OrgBrand, bg string) string {
+	light, dark := s.logoFiles(c, brand)
+	return logos.Pick(light, dark, bg)
 }
 
 type paletteResponse struct {

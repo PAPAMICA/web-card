@@ -12,11 +12,13 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"math"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/fullsailor/pkcs7"
+	xdraw "golang.org/x/image/draw"
 
 	"github.com/PAPAMICA/web-card/internal/config"
 	"github.com/PAPAMICA/web-card/internal/models"
@@ -198,10 +200,13 @@ func buildIcons(logo []byte) (map[string][]byte, error) {
 	if err != nil {
 		img = solidImage(87, 87, 0x02, 0x88, 0xd1)
 	}
-	sizes := map[string]int{"icon.png": 29, "icon@2x.png": 58, "icon@3x.png": 87, "logo.png": 80, "logo@2x.png": 160, "logo@3x.png": 240}
+	// Apple's logo slot is 160×50 pt; icons are square. The logo is fitted with
+	// its aspect ratio on a transparent canvas, never stretched or backed.
+	sizes := map[string][2]int{"icon.png": {29, 29}, "icon@2x.png": {58, 58}, "icon@3x.png": {87, 87},
+		"logo.png": {160, 50}, "logo@2x.png": {320, 100}, "logo@3x.png": {480, 150}}
 	out := make(map[string][]byte)
 	for name, size := range sizes {
-		b, err := encodePNG(resizeNearest(img, size, size))
+		b, err := encodePNG(fitTransparent(img, size[0], size[1]))
 		if err != nil {
 			return nil, err
 		}
@@ -231,16 +236,16 @@ func solidImage(w, h int, r, g, b uint8) image.Image {
 	return m
 }
 
-func resizeNearest(src image.Image, w, h int) image.Image {
+func fitTransparent(src image.Image, w, h int) image.Image {
 	b := src.Bounds()
-	dst := image.NewRGBA(image.Rect(0, 0, w, h))
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			sx := b.Min.X + x*b.Dx()/w
-			sy := b.Min.Y + y*b.Dy()/h
-			dst.Set(x, y, src.At(sx, sy))
-		}
+	dst := image.NewNRGBA(image.Rect(0, 0, w, h))
+	if b.Dx() <= 0 || b.Dy() <= 0 {
+		return dst
 	}
+	k := math.Min(float64(w)/float64(b.Dx()), float64(h)/float64(b.Dy()))
+	tw, th := int(math.Round(float64(b.Dx())*k)), int(math.Round(float64(b.Dy())*k))
+	x, y := (w-tw)/2, (h-th)/2
+	xdraw.CatmullRom.Scale(dst, image.Rect(x, y, x+tw, y+th), src, b, xdraw.Over, nil)
 	return dst
 }
 
