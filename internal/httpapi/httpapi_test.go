@@ -717,3 +717,92 @@ func TestAdminApprovesAccessRequest(t *testing.T) {
 		t.Fatal("approval not audited")
 	}
 }
+
+func TestSuperAdminManagesLegacyCards(t *testing.T) {
+	e := newEnv(t)
+	e.importLegacy()
+	_, admin := e.user("contact@genevois-informatique.com", true)
+	ctx := context.Background()
+	c, err := e.st.GetCardByPublicID(ctx, legacyID)
+	must(t, err)
+	if c.OwnerUserID != nil {
+		t.Fatal("imported legacy cards have no owner")
+	}
+	id := c.ID.String()
+
+	var view map[string]interface{}
+	rec := e.do("GET", "/api/cards/"+id, nil, withCookie(admin))
+	expect(t, rec, 200, "super-admin reads legacy card")
+	decode(t, rec, &view)
+	// Exactly what the editor sends back on "Enregistrer".
+	payload := map[string]interface{}{
+		"label": view["label"], "theme": view["theme"], "color_mode": view["color_mode"], "color1": view["color1"], "color2": view["color2"],
+		"font_family": view["font_family"], "profile": view["profile"], "data": view["data"], "wallet": view["wallet"], "slug": "", "video_url": "",
+	}
+	payload["label"] = "Carte historique"
+	expect(t, e.do("PUT", "/api/cards/"+id, payload, withCookie(admin)), 200, "super-admin updates legacy card")
+	expect(t, e.do("POST", "/api/cards/"+id+"/publish", map[string]bool{"published": false}, withCookie(admin)), 200, "super-admin unpublishes")
+	expect(t, e.do("POST", "/api/cards/"+id+"/publish", map[string]bool{"published": true}, withCookie(admin)), 200, "super-admin publishes")
+	for _, p := range []string{"/share", "/analytics", "/signature", "/signature?format=fragment", "/vcard.vcf", "/virtual-background.png"} {
+		expect(t, e.do("GET", "/api/cards/"+id+p, nil, withCookie(admin)), 200, "super-admin tool "+p)
+	}
+	img := image.NewNRGBA(image.Rect(0, 0, 16, 16))
+	img.Set(2, 2, color.NRGBA{200, 0, 0, 255})
+	var buf bytes.Buffer
+	must(t, png.Encode(&buf, img))
+	expect(t, e.do("POST", "/api/cards/"+id+"/images/logo", fileUpload(t, "logo.png", buf.Bytes()), withCookie(admin)), 200, "super-admin uploads")
+	expect(t, e.do("DELETE", "/api/cards/"+id+"/images/logo", nil, withCookie(admin)), 200, "super-admin deletes image")
+
+	vcf := e.do("GET", "/"+legacyID+"/vcard.vcf", nil).Body.Bytes()
+	orig, err := os.ReadFile(filepath.Join(e.fixture, legacyID, "vcard.vcf"))
+	must(t, err)
+	if !bytes.Equal(vcf, orig) {
+		t.Fatal("label/publish/logo edits must keep the original vCard byte for byte")
+	}
+
+	_, outsider := e.user("outsider@example.com", false)
+	if rec := e.do("PUT", "/api/cards/"+id, payload, withCookie(outsider)); rec.Code != 404 && rec.Code != 403 {
+		t.Fatalf("non-member update must be refused, got %d", rec.Code)
+	}
+	for _, p := range []string{"", "/share", "/signature", "/analytics"} {
+		if rec := e.do("GET", "/api/cards/"+id+p, nil, withCookie(outsider)); rec.Code != 404 {
+			t.Fatalf("non-member GET %s must be 404, got %d", p, rec.Code)
+		}
+	}
+	expect(t, e.do("DELETE", "/api/cards/"+id, nil, withCookie(admin)), 200, "super-admin deletes legacy card")
+}
+
+// The front-end tunnels PUT/PATCH/DELETE through POST because some proxies drop those verbs.
+func TestMethodOverride(t *testing.T) {
+	e := newEnv(t)
+	e.importLegacy()
+	_, admin := e.user("contact@genevois-informatique.com", true)
+	c, err := e.st.GetCardByPublicID(context.Background(), legacyID)
+	must(t, err)
+	p := "/api/cards/" + c.ID.String()
+	put := withHeader("X-HTTP-Method-Override", "PUT")
+
+	var view map[string]interface{}
+	rec := e.do("GET", p, nil, withCookie(admin))
+	expect(t, rec, 200, "read")
+	decode(t, rec, &view)
+	view["label"] = "Via POST"
+	expect(t, e.do("POST", p, view, withCookie(admin), put), 200, "POST+override=PUT updates")
+	decode(t, e.do("GET", p, nil, withCookie(admin)), &view)
+	if view["label"] != "Via POST" {
+		t.Fatalf("override did not reach the update handler: %v", view["label"])
+	}
+	expect(t, e.do("POST", p, view, withCookie(admin)), 405, "plain POST is not an update")
+	expect(t, e.do("POST", p, view, withCookie(admin), withHeader("X-HTTP-Method-Override", "GET")), 405, "only mutating verbs are tunnelled")
+
+	rec = e.do("POST", p, view, withCookie(admin), put, withHeader("Origin", "https://evil.example"))
+	expect(t, rec, 403, "override keeps the CSRF check")
+	if !strings.Contains(rec.Body.String(), `"csrf"`) {
+		t.Fatalf("expected csrf rejection, got %s", rec.Body.String())
+	}
+	expect(t, e.do("GET", "/"+legacyID, nil, put), 200, "override ignored outside /api")
+
+	_, outsider := e.user("outsider@example.com", false)
+	expect(t, e.do("POST", p, view, withCookie(outsider), put), 404, "override keeps permission checks")
+	expect(t, e.do("POST", p, nil, withCookie(admin), withHeader("X-HTTP-Method-Override", "DELETE")), 200, "POST+override=DELETE deletes")
+}

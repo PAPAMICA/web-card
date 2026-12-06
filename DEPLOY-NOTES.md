@@ -109,6 +109,18 @@ labels:
 
 Les en-têtes de sécurité (CSP, HSTS en https, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`) sont posés par l’application ; inutile de les dupliquer dans Traefik.
 
+### Méthodes HTTP bloquées par le proxy (correctif 2026-12)
+
+En production, le proxy frontal renvoie `403` (corps vide, sans les en-têtes de l’application) à **toute** requête `PUT`, `PATCH` ou `DELETE`, quel que soit le chemin. C’est probablement un middleware, un WAF ou un filtre de méthodes hérité de l’ancien site statique et resté attaché au routeur. L’enregistrement d’une carte échouait donc avec « Vous n’avez pas les droits nécessaires », pour tous les comptes.
+
+Vérification depuis n’importe quel poste (l’application répond `401` JSON, le proxy `403` vide) :
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' -X PUT https://web-card.fr/api/me   # 403 = bloqué par le proxy, 401 = OK
+```
+
+Depuis ce correctif, le front envoie les modifications en `POST` avec l’en-tête `X-HTTP-Method-Override: PUT|PATCH|DELETE`, que l’application accepte uniquement sous `/api/` (le contrôle d’origine CSRF et les droits s’appliquent comme avant). L’application fonctionne donc même derrière ce filtre. Retirer le filtre du routeur `webcard` reste recommandé (clients API, outils tiers). Une réponse `403` sans corps JSON s’affiche désormais « Requête bloquée par le serveur frontal (proxy) », distincte d’un refus de droits.
+
 ## 6. Checklist de recette
 
 - [ ] Site vitrine FR et EN (`/`, `/en`), fonctionnalités, thèmes, FAQ, pages légales avec les bonnes informations `LEGAL_*`.

@@ -60,6 +60,7 @@ func (s *Server) Router() http.Handler {
 	r.Use(middleware.RequestID)
 	r.Use(cmw.TrustedProxyRealIP(s.cfg.TrustedProxies))
 	r.Use(middleware.Recoverer)
+	r.Use(cmw.MethodOverride("/api/"))
 	r.Use(cmw.SecurityHeaders(s.secure))
 
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {

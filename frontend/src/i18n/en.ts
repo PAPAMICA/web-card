@@ -28,6 +28,7 @@ export const en: Dict = {
     server: 'Server error. Please try again later.',
     internal: 'Server error. Please try again later.',
     csrf: 'Request blocked for security reasons. Reload the page.',
+    blocked: 'Request blocked by the front proxy before reaching WebCard. Please contact the administrator.',
     consent_required: 'Please tick the consent box.',
     invalid_email: 'Invalid email address.',
     leads_disabled: 'The contact form is disabled on this card.',
