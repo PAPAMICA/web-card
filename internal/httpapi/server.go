@@ -82,9 +82,9 @@ func (s *Server) Router() http.Handler {
 
 	// Authentication pages (server-rendered, the POST step defeats link prefetchers).
 	r.Get("/auth/verify", s.handleMagicLinkLanding)
-	r.Post("/auth/verify", s.handleMagicLinkConsume)
+	r.With(cmw.SameOrigin(s.cfg.PublicHost())).Post("/auth/verify", s.handleMagicLinkConsume)
 	r.Get("/invite", s.handleInviteLanding)
-	r.Post("/invite", s.handleInviteConsume)
+	r.With(cmw.SameOrigin(s.cfg.PublicHost())).Post("/invite", s.handleInviteConsume)
 	r.Get("/auth/page.css", s.handleAuthCSS)
 
 	// Front-end build output and brand assets.
