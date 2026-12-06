@@ -237,12 +237,7 @@ func (s *Server) handleGetCard(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.viewCard(r, c, acc))
 }
 
-var (
-	rgbColor   = regexp.MustCompile(`^rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)$`)
-	youtubeURL = regexp.MustCompile(`^https://(www\.)?(youtube\.com/(watch\?v=|embed/|shorts/)|youtu\.be/|youtube-nocookie\.com/embed/)[A-Za-z0-9_-]{6,20}([?&][A-Za-z0-9_=&-]*)?$`)
-)
-
-func validWalletColor(c string) bool { return carddata.ValidHexColor(c) || rgbColor.MatchString(c) }
+var youtubeURL = regexp.MustCompile(`^https://(www\.)?(youtube\.com/(watch\?v=|embed/|shorts/)|youtu\.be/|youtube-nocookie\.com/embed/)[A-Za-z0-9_-]{6,20}([?&][A-Za-z0-9_=&-]*)?$`)
 
 type cardInput struct {
 	Label      *string                 `json:"label"`
@@ -382,10 +377,16 @@ func (s *Server) applyCardUpdate(r *http.Request, c *models.ContactCard, in card
 		default:
 			return validationError("thème Wallet invalide")
 		}
-		for _, col := range []string{ws.BackgroundColor, ws.ForegroundColor, ws.LabelColor} {
-			if !validWalletColor(col) {
-				return validationError("couleur Wallet invalide")
-			}
+		def := models.DefaultWalletPassStyle(upd.Color1, upd.Color2)
+		var err error
+		if ws.BackgroundColor, err = models.ParseWalletColorInput(ws.BackgroundColor, def.BackgroundColor); err != nil {
+			return validationError("couleur Wallet (fond) invalide")
+		}
+		if ws.ForegroundColor, err = models.ParseWalletColorInput(ws.ForegroundColor, def.ForegroundColor); err != nil {
+			return validationError("couleur Wallet (texte) invalide")
+		}
+		if ws.LabelColor, err = models.ParseWalletColorInput(ws.LabelColor, def.LabelColor); err != nil {
+			return validationError("couleur Wallet (libellés) invalide")
 		}
 		upd.Wallet, _ = json.Marshal(ws)
 	}

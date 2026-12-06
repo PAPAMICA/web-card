@@ -147,15 +147,10 @@ func coalesce(a, b string) string {
 }
 
 func rgbToHex(rgb string) string {
-	rgb = strings.TrimSpace(rgb)
-	if strings.HasPrefix(rgb, "#") {
-		return strings.TrimPrefix(rgb, "#")
+	if h, ok := models.WalletColorToHex(rgb); ok {
+		return strings.TrimPrefix(h, "#")
 	}
-	var r, g, b int
-	if _, err := fmt.Sscanf(rgb, "rgb(%d, %d, %d)", &r, &g, &b); err != nil {
-		return "0288d1"
-	}
-	return fmt.Sprintf("%02x%02x%02x", r, g, b)
+	return "0288d1"
 }
 
 // ClaimsForTest exposes JWT claims construction for unit tests.

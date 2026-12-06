@@ -19,11 +19,14 @@ type WalletPassStyle struct {
 }
 
 func DefaultWalletPassStyle(color1, color2 string) WalletPassStyle {
+	bg := NormalizeWalletColor(color1, "#0288d1")
+	fg := NormalizeWalletColor("", "#ffffff")
+	lbl := NormalizeWalletColor(color2, "#e0e0e0")
 	return WalletPassStyle{
 		Theme:           WalletThemeClassic,
-		BackgroundColor: color1,
-		ForegroundColor: "rgb(255, 255, 255)",
-		LabelColor:      color2,
+		BackgroundColor: bg,
+		ForegroundColor: fg,
+		LabelColor:      lbl,
 	}
 }
 
@@ -48,18 +51,21 @@ func ParseWalletPassStyle(raw json.RawMessage, color1, color2 string) WalletPass
 	if w.LabelColor == "" {
 		w.LabelColor = def.LabelColor
 	}
+	w.BackgroundColor = NormalizeWalletColor(w.BackgroundColor, def.BackgroundColor)
+	w.ForegroundColor = NormalizeWalletColor(w.ForegroundColor, def.ForegroundColor)
+	w.LabelColor = NormalizeWalletColor(w.LabelColor, def.LabelColor)
 	return w
 }
 
 func (w WalletPassTheme) Preset(style WalletPassStyle, c1, c2 string) WalletPassStyle {
 	switch w {
 	case WalletThemeModern:
-		return WalletPassStyle{Theme: w, BackgroundColor: "rgb(255, 255, 255)", ForegroundColor: "rgb(33, 33, 33)", LabelColor: c1}
+		return WalletPassStyle{Theme: w, BackgroundColor: "#ffffff", ForegroundColor: "#212121", LabelColor: NormalizeWalletColor(c1, "#212121")}
 	case WalletThemeMinimal:
-		return WalletPassStyle{Theme: w, BackgroundColor: "rgb(250, 250, 250)", ForegroundColor: "rgb(0, 0, 0)", LabelColor: "rgb(120, 120, 120)"}
+		return WalletPassStyle{Theme: w, BackgroundColor: "#fafafa", ForegroundColor: "#000000", LabelColor: "#787878"}
 	case WalletThemeDark:
-		return WalletPassStyle{Theme: w, BackgroundColor: "rgb(18, 18, 18)", ForegroundColor: "rgb(255, 255, 255)", LabelColor: "rgb(160, 160, 160)"}
+		return WalletPassStyle{Theme: w, BackgroundColor: "#121212", ForegroundColor: "#ffffff", LabelColor: "#a0a0a0"}
 	default:
-		return WalletPassStyle{Theme: WalletThemeClassic, BackgroundColor: c1, ForegroundColor: "rgb(255, 255, 255)", LabelColor: c2}
+		return DefaultWalletPassStyle(c1, c2)
 	}
 }

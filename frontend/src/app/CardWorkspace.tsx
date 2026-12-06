@@ -19,6 +19,7 @@ import { api } from '../lib/api'
 import { displayName } from '../lib/card'
 import { useAsync } from '../lib/hooks'
 import type { Card } from '../lib/types'
+import { normalizeWalletStyle, walletFieldError, type WalletColorField } from '../lib/walletColor'
 import { CardBadges } from './CardTile'
 import { EditorTab } from './editor/EditorTab'
 import { ShareTab } from './tools/ShareTab'
@@ -43,7 +44,7 @@ export function draftOf(c: Card): Draft {
     font_family: c.font_family,
     profile: c.profile,
     data: c.data,
-    wallet: c.wallet,
+    wallet: normalizeWalletStyle(c.wallet, c.color1, c.color2),
     slug: c.slug ?? '',
     video_url: c.video_url ?? '',
   }
@@ -63,6 +64,7 @@ export default function CardWorkspace({ admin }: { admin?: boolean }) {
   const { data: card, error, loading, reload, setData: setCard } = useAsync(() => api.get<Card>(`/cards/${cardId}`), [cardId])
   const [draft, setDraft] = useState<Draft | null>(null)
   const [saving, setSaving] = useState(false)
+  const [walletErrors, setWalletErrors] = useState<Partial<Record<WalletColorField, string>>>({})
   const current: WorkspaceTab = (TABS as readonly string[]).includes(tab) ? (tab as WorkspaceTab) : 'edit'
 
   const [draftFor, setDraftFor] = useState('')
@@ -86,19 +88,27 @@ export default function CardWorkspace({ admin }: { admin?: boolean }) {
   }, [dirty])
 
   const save = useCallback(async () => {
-    if (!draft) return
+    if (!draft || !card) return
     setSaving(true)
+    setWalletErrors({})
+    const body = {
+      ...draft,
+      wallet: normalizeWalletStyle(draft.wallet, draft.color1, draft.color2),
+    }
     try {
-      const updated = await api.put<Card>(`/cards/${cardId}`, { ...draft })
+      const updated = await api.put<Card>(`/cards/${cardId}`, body)
       setCard(updated)
       setDraft(draftOf(updated))
       toast(t('editor.saved'))
     } catch (e) {
-      toast(errMsg(e), 'danger')
+      const message = errMsg(e)
+      const wErr = walletFieldError(message)
+      if (Object.keys(wErr).length > 0) setWalletErrors(wErr)
+      toast(message, 'danger')
     } finally {
       setSaving(false)
     }
-  }, [draft, cardId, setCard, toast, t, errMsg])
+  }, [draft, card, cardId, setCard, toast, t, errMsg])
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -163,7 +173,7 @@ export default function CardWorkspace({ admin }: { admin?: boolean }) {
       {current === 'edit' && <EditorTab card={card} draft={draft} setDraft={setDraft} onCardChange={setCard} />}
       {current === 'share' && <ShareTab card={card} onCardChange={setCard} />}
       {current === 'signature' && <SignatureTab card={card} />}
-      {current === 'wallet' && <WalletTab card={card} draft={draft} setDraft={setDraft} />}
+      {current === 'wallet' && <WalletTab card={card} draft={draft} setDraft={setDraft} fieldErrors={walletErrors} onClearFieldErrors={() => setWalletErrors({})} />}
       {current === 'backgrounds' && <BackgroundTab card={card} onCardChange={setCard} />}
       {current === 'nfc' && <NfcTab card={card} />}
       {current === 'embed' && <EmbedTab card={card} />}

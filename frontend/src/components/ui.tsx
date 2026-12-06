@@ -180,23 +180,42 @@ export function Toggle({
   )
 }
 
-export function ColorField({ label, value, onChange, disabled }: { label: ReactNode; value: string; onChange: (v: string) => void; disabled?: boolean }) {
+export function ColorField({
+  label,
+  value,
+  onChange,
+  disabled,
+  error,
+}: {
+  label: ReactNode
+  value: string
+  onChange: (v: string) => void
+  disabled?: boolean
+  error?: ReactNode
+}) {
   const id = useId()
   const [text, setText] = useState(value)
   useEffect(() => setText(value), [value])
   return (
-    <Field label={label} htmlFor={id}>
+    <Field label={label} htmlFor={id} error={error}>
       <div className="color-field">
         <input type="color" aria-label={typeof label === 'string' ? label : undefined} value={/^#[0-9a-f]{6}$/i.test(value) ? value : '#000000'} disabled={disabled} onChange={(e) => onChange(e.target.value)} className="color-swatch" />
         <input
           id={id}
-          className="input font-mono"
+          className={cx('input font-mono', error ? 'input-invalid' : undefined)}
           value={text}
           disabled={disabled}
           maxLength={7}
           onChange={(e) => {
-            setText(e.target.value)
-            if (/^#[0-9a-f]{6}$/i.test(e.target.value)) onChange(e.target.value.toLowerCase())
+            const v = e.target.value
+            setText(v)
+            const h = v.trim()
+            if (/^#[0-9a-fA-F]{6}$/.test(h)) onChange(h.toLowerCase())
+            else if (/^[0-9a-fA-F]{6}$/.test(h)) onChange('#' + h.toLowerCase())
+            else if (/^#[0-9a-fA-F]{3}$/.test(h)) {
+              const d = h.slice(1)
+              onChange(('#' + d[0] + d[0] + d[1] + d[1] + d[2] + d[2]).toLowerCase())
+            }
           }}
         />
       </div>

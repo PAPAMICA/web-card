@@ -86,9 +86,9 @@ func (s *Signer) BuildPKPass(in BuildInput) ([]byte, error) {
 		"organizationName":   coalesce(in.CardData.Company, "WebCard"),
 		"description":        "Carte de visite " + name,
 		"logoText":           coalesce(in.CardData.Company, name),
-		"foregroundColor":    in.Style.ForegroundColor,
-		"backgroundColor":    in.Style.BackgroundColor,
-		"labelColor":         in.Style.LabelColor,
+		"foregroundColor":    models.WalletColorToAppleRGB(in.Style.ForegroundColor),
+		"backgroundColor":    models.WalletColorToAppleRGB(in.Style.BackgroundColor),
+		"labelColor":         models.WalletColorToAppleRGB(in.Style.LabelColor),
 		"generic": map[string]interface{}{
 			"primaryFields": []map[string]string{
 				{"key": "name", "label": "Nom", "value": name},
