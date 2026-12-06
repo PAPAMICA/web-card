@@ -28,6 +28,20 @@ type Preview struct {
 	PublicURL string       `json:"public_url_id"`
 }
 
+// ForJSON returns a copy whose list fields are non-nil so they encode as [] not null.
+func (p Preview) ForJSON() Preview {
+	if p.Rows == nil {
+		p.Rows = make([]MappingRow, 0)
+	}
+	if p.Warnings == nil {
+		p.Warnings = make([]string, 0)
+	}
+	if p.Unmapped == nil {
+		p.Unmapped = make([]string, 0)
+	}
+	return p
+}
+
 var knownDataKeys = map[string]bool{
 	"show_directions": true, "showPreview": true, "sharing": true, "url": true,
 	"firstname": true, "lastname": true, "prefix": true, "suffix": true, "pronouns": true,
@@ -49,9 +63,12 @@ var knownDataKeys = map[string]bool{
 func BuildV2Data(legacy *models.ContactCard, origVCard []byte, publicURLID string) (json.RawMessage, Preview, error) {
 	raw := carddata.Parse(legacy.Data)
 	d := carddata.Normalize(raw, origVCard)
-	pv := Preview{Theme: "modern", PublicURL: publicURLID}
+	pv := Preview{
+		Theme: "modern", PublicURL: publicURLID,
+		Rows: make([]MappingRow, 0), Warnings: make([]string, 0), Unmapped: make([]string, 0),
+	}
 
-	rows := []MappingRow{}
+	rows := make([]MappingRow, 0)
 	add := func(src, tgt, val string) {
 		if val == "" {
 			return
@@ -142,7 +159,7 @@ func BuildV2Data(legacy *models.ContactCard, origVCard []byte, publicURLID strin
 		return nil, pv, err
 	}
 	sort.Strings(pv.Unmapped)
-	return out, pv, nil
+	return out, pv.ForJSON(), nil
 }
 
 func formatAddr(a carddata.Address) string {

@@ -831,6 +831,17 @@ func TestLegacyConvertPreviewRevertAndAdminAuth(t *testing.T) {
 	expect(t, e.do("POST", path+"/convert", rawJSONBody(`{`), withCookie(admin)), 400, "malformed convert body")
 	rec := e.do("POST", path+"/convert-preview", nil, withCookie(admin))
 	expect(t, rec, 200, "preview")
+	var previewBody map[string]json.RawMessage
+	decode(t, rec, &previewBody)
+	for _, key := range []string{"warnings", "unmapped_keys", "rows"} {
+		raw, ok := previewBody[key]
+		if !ok {
+			t.Fatalf("preview missing %q", key)
+		}
+		if len(raw) == 0 || raw[0] == 'n' {
+			t.Fatalf("preview %q must be a JSON array, got %s", key, raw)
+		}
+	}
 	rec = e.do("POST", path+"/convert", nil, withCookie(admin))
 	expect(t, rec, 200, "convert empty body")
 	var out struct {

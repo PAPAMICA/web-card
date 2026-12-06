@@ -346,6 +346,12 @@ const enBase = {
     backApp: 'Back to dashboard',
     backHome: 'Back to home',
   },
+  routeError: {
+    title: 'Something went wrong',
+    text: 'This page ran into a problem. You can try again or go back.',
+    back: 'Go back',
+    reload: 'Reload page',
+  },
   app: {
     logout: 'Sign out',
     orgSwitch: 'Organization',

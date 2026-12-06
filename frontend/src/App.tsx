@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from './lib/auth'
 import { SiteLayout } from './site/SiteLayout'
 import { Home } from './site/Home'
 import { NotFound } from './site/NotFound'
+import { RouteErrorPage } from './site/RouteErrorPage'
 import { PublicCardPage } from './pages/PublicCardPage'
 
 const Features = lazy(() => import('./site/Features'))
@@ -84,7 +85,7 @@ function Root() {
 
 const router = createBrowserRouter(
   createRoutesFromElements(
-    <Route element={<Root />}>
+    <Route element={<Root />} errorElement={<RouteErrorPage />}>
       {siteRoutes('')}
       {siteRoutes('/en')}
       <Route element={<AuthShell />}>
