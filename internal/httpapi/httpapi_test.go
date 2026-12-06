@@ -772,25 +772,49 @@ func TestSuperAdminManagesLegacyCards(t *testing.T) {
 	expect(t, e.do("DELETE", "/api/cards/"+id, nil, withCookie(admin)), 200, "super-admin deletes legacy card")
 }
 
-// Mutations use native verbs; X-HTTP-Method-Override is a restricted header for the
-// proxy WAF (OWASP CRS 920450) and must never change the method.
 func TestLegacyConvertPreviewRevertAndAdminAuth(t *testing.T) {
 	e := newEnv(t)
 	e.importLegacy()
 	ctx := context.Background()
 	_, admin := e.user("contact@genevois-informatique.com", true)
-	_, ownerC := e.user("owner@example.com", false)
+	owner, ownerC := e.user("owner@example.com", false)
 
 	legacy, err := e.st.GetCardByPublicID(ctx, legacyID)
 	must(t, err)
+	importOrg, _ := e.st.GetOrganizationByName(ctx, "Importé")
+	must(t, e.st.AddOrgMember(ctx, importOrg.ID, owner.ID, models.RoleOwner))
+
 	origVCF, _ := os.ReadFile(filepath.Join(e.fixture, legacyID, "vcard.vcf"))
 	path := "/api/admin/legacy/" + legacy.ID.String()
+	slug := "legacy-jeanne"
+	must(t, e.st.UpdateCard(ctx, legacy.ID, store.CardUpdate{
+		Label: legacy.Label, Theme: legacy.Theme, ColorMode: legacy.ColorMode, Color1: legacy.Color1, Color2: legacy.Color2,
+		Data: legacy.Data, Wallet: legacy.Wallet, Slug: &slug, Profile: legacy.Profile, FontFamily: legacy.FontFamily,
+	}))
+	must(t, e.st.SetCardDisabled(ctx, legacy.ID, true))
+	expect(t, e.do("GET", "/api/public/cards/"+legacyID, nil), 404, "disabled legacy public")
 
+	for _, p := range []string{path + "/convert-preview", path + "/convert", path + "/revert"} {
+		expect(t, e.do("POST", p, nil), 401, "anonymous "+p)
+	}
+	expect(t, e.do("PATCH", path, map[string]interface{}{"organization_id": importOrg.ID.String()}, nil), 401, "anonymous assign")
 	expect(t, e.do("POST", path+"/convert-preview", nil, withCookie(ownerC)), 403, "owner preview")
 	expect(t, e.do("POST", path+"/convert", nil, withCookie(ownerC)), 403, "owner convert")
+	expect(t, e.do("PATCH", path, map[string]interface{}{"organization_id": importOrg.ID.String()}, withCookie(ownerC)), 403, "owner assign")
+	expect(t, e.do("POST", path+"/revert", nil, withCookie(ownerC)), 403, "owner revert")
+
+	countUserCards := func() int {
+		t.Helper()
+		var list []map[string]interface{}
+		rec := e.do("GET", "/api/cards", nil, withCookie(ownerC))
+		expect(t, rec, 200, "my cards")
+		decode(t, rec, &list)
+		return len(list)
+	}
+	before := countUserCards()
+
 	rec := e.do("POST", path+"/convert-preview", nil, withCookie(admin))
 	expect(t, rec, 200, "preview")
-
 	rec = e.do("POST", path+"/convert", nil, withCookie(admin))
 	expect(t, rec, 200, "convert")
 	var out struct {
@@ -802,28 +826,43 @@ func TestLegacyConvertPreviewRevertAndAdminAuth(t *testing.T) {
 	if out.Card.Theme != "modern" {
 		t.Fatalf("expected modern theme, got %s", out.Card.Theme)
 	}
+	expect(t, e.do("GET", "/api/public/cards/"+legacyID, nil), 404, "disabled stays offline after convert")
+	expect(t, e.do("GET", "/card/"+slug, nil), 404, "disabled slug after convert")
 
 	api := e.do("GET", "/api/public/cards/"+legacyID, nil)
-	expect(t, api, 200, "public api after convert")
-	var pub map[string]interface{}
-	decode(t, api, &pub)
-	if pub["theme"] != "modern" {
-		t.Fatalf("public theme: %v", pub["theme"])
+	expect(t, api, 404, "still disabled by public id")
+	if after := countUserCards(); after != before+1 {
+		t.Fatalf("expected one new list entry (v2 only), before=%d after=%d", before, after)
 	}
-	expect(t, e.do("GET", "/"+legacyID+"/vcard.vcf", nil), 200, "vcard url after convert")
 
 	expect(t, e.do("POST", path+"/revert", nil, withCookie(admin)), 200, "revert")
-	api2 := e.do("GET", "/api/public/cards/"+legacyID, nil)
-	expect(t, api2, 200, "public api after revert")
-	decode(t, api2, &pub)
-	if pub["theme"] != "legacy" {
-		t.Fatalf("expected legacy theme after revert, got %v", pub["theme"])
+	expect(t, e.do("GET", "/api/public/cards/"+legacyID, nil), 404, "legacy still disabled after revert")
+	if countUserCards() != before {
+		t.Fatal("converted legacy row reappeared in Mes cartes after revert")
 	}
+
+	must(t, e.st.SetCardDisabled(ctx, legacy.ID, false))
 	if got := e.do("GET", "/"+legacyID+"/vcard.vcf", nil).Body.Bytes(); !bytes.Equal(got, origVCF) {
-		t.Fatal("legacy vcard not byte-identical after revert")
+		t.Fatal("legacy vcard not byte-identical after revert when re-enabled")
+	}
+	expect(t, e.do("POST", path+"/convert", nil, withCookie(admin)), 200, "re-convert after revert")
+	var pub2 map[string]interface{}
+	rec = e.do("GET", "/api/public/cards/"+legacyID, nil)
+	expect(t, rec, 200, "public after re-convert")
+	decode(t, rec, &pub2)
+	if pub2["theme"] != "modern" {
+		t.Fatalf("re-convert theme: %v", pub2["theme"])
+	}
+	rec = e.do("GET", "/api/public/cards/"+slug, nil)
+	expect(t, rec, 200, "slug serves v2 after re-convert")
+	decode(t, rec, &pub2)
+	if pub2["theme"] != "modern" {
+		t.Fatalf("slug route still served legacy: %v", pub2["theme"])
 	}
 }
 
+// Mutations use native verbs; X-HTTP-Method-Override is a restricted header for the
+// proxy WAF (OWASP CRS 920450) and must never change the method.
 func TestNativeMethodsWithoutOverride(t *testing.T) {
 	e := newEnv(t)
 	e.importLegacy()

@@ -54,7 +54,7 @@ func (s *Server) withSlug(h cardHandler) http.HandlerFunc {
 			s.handleNotFound(w, r)
 			return
 		}
-		c, err := s.store.GetCardBySlug(r.Context(), slug)
+		c, err := s.store.ResolvePublicCardBySlug(r.Context(), slug)
 		if err != nil || !c.Live() {
 			s.handleNotFound(w, r)
 			return
@@ -70,7 +70,7 @@ func (s *Server) resolveRef(r *http.Request, ref string) (*models.ContactCard, b
 	if publicid.Valid(ref) {
 		c, err = s.store.ResolvePublicCard(r.Context(), ref)
 	} else if store.ValidateSlug(strings.ToLower(ref)) == nil && ref != "" {
-		c, err = s.store.GetCardBySlug(r.Context(), strings.ToLower(ref))
+		c, err = s.store.ResolvePublicCardBySlug(r.Context(), strings.ToLower(ref))
 	} else {
 		return nil, false
 	}

@@ -134,7 +134,10 @@ func (s *Server) handleAdminLegacyConvert(w http.ResponseWriter, r *http.Request
 		OrganizationID *uuid.UUID `json:"organization_id"`
 		OwnerUserID    *uuid.UUID `json:"owner_user_id"`
 	}
-	_ = readJSON(r, &body)
+	if err := readJSON(r, &body); err != nil {
+		badRequest(w, "requête invalide")
+		return
+	}
 	v2, pv, err := s.store.LegacyConvert(r.Context(), store.LegacyConvertInput{
 		LegacyCardID: c.ID, UploadDir: s.cfg.UploadDir, OrganizationID: body.OrganizationID, OwnerUserID: body.OwnerUserID,
 	})

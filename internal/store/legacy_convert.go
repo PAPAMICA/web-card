@@ -25,15 +25,30 @@ var (
 
 // ResolvePublicCard returns the card served at a public URL id (legacy id).
 // When a legacy row is converted, the v2 successor is returned instead.
+func (s *Store) resolvePublicServingCard(ctx context.Context, c *models.ContactCard) (*models.ContactCard, error) {
+	if c.Source == models.SourceLegacyImport && c.LegacyConvertedTo != nil {
+		return s.GetCard(ctx, *c.LegacyConvertedTo)
+	}
+	return c, nil
+}
+
+// ResolvePublicCard returns the card served at a public URL id (legacy id).
+// When a legacy row is converted, the v2 successor is returned instead.
 func (s *Store) ResolvePublicCard(ctx context.Context, publicID string) (*models.ContactCard, error) {
 	c, err := s.GetCardByPublicID(ctx, publicID)
 	if err != nil {
 		return nil, err
 	}
-	if c.Source == models.SourceLegacyImport && c.LegacyConvertedTo != nil {
-		return s.GetCard(ctx, *c.LegacyConvertedTo)
+	return s.resolvePublicServingCard(ctx, c)
+}
+
+// ResolvePublicCardBySlug is like ResolvePublicCard for /card/{slug} routes.
+func (s *Store) ResolvePublicCardBySlug(ctx context.Context, slug string) (*models.ContactCard, error) {
+	c, err := s.GetCardBySlug(ctx, slug)
+	if err != nil {
+		return nil, err
 	}
-	return c, nil
+	return s.resolvePublicServingCard(ctx, c)
 }
 
 type LegacyAssign struct {
@@ -162,15 +177,15 @@ func (s *Store) LegacyConvert(ctx context.Context, in LegacyConvertInput) (*mode
 		INSERT INTO contact_cards (
 			organization_id, public_id, public_url_id, label, source, theme, color_mode, color1, color2, accent_color,
 			font_family, profile, data, wallet, avatar_path, welcome_path, logo_path, logo_dark_path, banner_path,
-			owner_user_id, vbg_options, qr_style, legacy_from_id
+			owner_user_id, vbg_options, qr_style, legacy_from_id, disabled_at
 		) VALUES (
 			$1, $2, $3, $4, 'app', $5, $6, $7, $8, $9,
 			$10, $11, $12, $13, $14, $15, $16, $17, $18,
-			$19, $20, $21, $22
+			$19, $20, $21, $22, $23
 		) RETURNING id`,
 		orgID, newPublicID, legacy.PublicID, label, pv.Theme, legacy.ColorMode, legacy.Color1, legacy.Color2, legacy.AccentColor,
 		legacy.FontFamily, legacy.Profile, data, wallet, avatarPath, welcomePath, logoPath, logoDarkPath, bannerPath,
-		ownerID, legacy.VbgOptions, legacy.QRStyle, legacy.ID,
+		ownerID, legacy.VbgOptions, legacy.QRStyle, legacy.ID, legacy.DisabledAt,
 	).Scan(&v2ID)
 	if err != nil {
 		return nil, pv, err
@@ -210,7 +225,7 @@ func (s *Store) LegacyRevert(ctx context.Context, legacyID uuid.UUID) error {
 	}
 	defer tx.Rollback(ctx)
 
-	if _, err := tx.Exec(ctx, `UPDATE contact_cards SET deleted_at = now(), slug = NULL, updated_at = now()
+	if _, err := tx.Exec(ctx, `UPDATE contact_cards SET deleted_at = now(), slug = NULL, public_url_id = NULL, updated_at = now()
 		WHERE id = $1 AND deleted_at IS NULL`, v2ID); err != nil {
 		return err
 	}

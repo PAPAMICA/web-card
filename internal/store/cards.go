@@ -23,6 +23,9 @@ const cardSelectCols = `c.id, c.organization_id, c.public_id, c.slug, c.label, c
 
 const cardFrom = ` FROM contact_cards c JOIN organizations o ON o.id = c.organization_id LEFT JOIN users u ON u.id = c.owner_user_id LEFT JOIN card_designs dz ON dz.id = c.design_id `
 
+// Converted legacy rows stay in the DB for audit/revert but must not appear in user card lists.
+const hideConvertedLegacySQL = ` AND NOT (c.source = 'legacy_import' AND c.legacy_converted_to IS NOT NULL) `
+
 func scanCard(row pgx.Row) (*models.ContactCard, error) {
 	var c models.ContactCard
 	err := row.Scan(&c.ID, &c.OrganizationID, &c.PublicID, &c.Slug, &c.Label, &c.Source, &c.Theme, &c.ColorMode, &c.Color1, &c.Color2,
@@ -104,7 +107,7 @@ func (s *Store) GetCardBySlug(ctx context.Context, slug string) (*models.Contact
 
 func (s *Store) ListOrgCards(ctx context.Context, orgID uuid.UUID) ([]models.ContactCard, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+cardSelectCols+cardFrom+`
-		WHERE c.organization_id = $1 AND c.deleted_at IS NULL ORDER BY c.updated_at DESC`, orgID)
+		WHERE c.organization_id = $1 AND c.deleted_at IS NULL`+hideConvertedLegacySQL+`ORDER BY c.updated_at DESC`, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +120,7 @@ func (s *Store) ListCardsForUser(ctx context.Context, userID uuid.UUID) ([]model
 	rows, err := s.pool.Query(ctx, `SELECT `+cardSelectCols+cardFrom+`
 		JOIN organization_members m ON m.organization_id = c.organization_id AND m.user_id = $1
 		WHERE c.deleted_at IS NULL AND o.disabled_at IS NULL
-		  AND (m.role IN ('owner', 'editor') OR c.owner_user_id = $1)
+		  AND (m.role IN ('owner', 'editor') OR c.owner_user_id = $1)`+hideConvertedLegacySQL+`
 		ORDER BY c.updated_at DESC`, userID)
 	if err != nil {
 		return nil, err
