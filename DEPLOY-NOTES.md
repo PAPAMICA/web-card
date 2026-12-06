@@ -135,3 +135,39 @@ Depuis ce correctif, le front envoie les modifications en `POST` avec l’en-tê
 - [ ] Organisation : invitation d’un membre, changement de rôle, modèle de marque appliqué, webhook (test signé reçu).
 - [ ] Admin : édition / désactivation / transfert d’une carte, désactivation d’un utilisateur, journal d’audit, test SMTP.
 - [ ] Les 9 cartes historiques : mêmes URL, même vCard (adresses, téléphones, NOTE), `proxy.pac` et `sign.html` servis.
+
+## 7. Mise à jour « palette, designs, invitations, QR, signatures, fonds visio » (2026-12)
+
+**Aucune nouvelle variable d’environnement.** `PUBLIC_BASE_URL` doit être l’URL publique réelle (`https://web-card.fr`) : les images des signatures e-mail sont des URL absolues construites à partir d’elle.
+
+### Migrations (appliquées au démarrage, forward-only)
+
+| Fichier | Changement |
+|---------|------------|
+| `008_designs_palette_invites.sql` | `contact_cards` : ajoute `accent_color` (défaut `''`), `qr_style` JSONB (défaut `{}`), `design_id` (nullable). Nouvelle table `card_designs` (designs partagés). `invitations` : ajoute `locale`. Nouvelle table `invitation_cards` (cartes pré-attribuées à une invitation). |
+| `009_logo_dark_vbg.sql` | `contact_cards` : ajoute `logo_dark_path` (nullable) et `vbg_options` JSONB (défaut `{}`). `card_designs` : ajoute `logo_dark_path`. |
+
+Uniquement des ajouts de colonnes nullables ou avec défaut et de nouvelles tables : aucune donnée existante n’est modifiée. Les 9 cartes historiques gardent leurs URL et une vCard identique octet pour octet (testé, y compris après l’ajout de deux logos).
+
+### Changements visibles côté exploitation
+
+- **Logo pour fond sombre** (optionnel, sur la carte et dans le modèle de marque) : utilisé automatiquement selon la luminance du fond (carte, signature, centre du QR, fonds visio, aperçus) ; à défaut, le logo normal. Le logo n’est jamais posé sur un fond coloré.
+- **En-tête `Cross-Origin-Resource-Policy: cross-origin`** sur les images des cartes (`/<id>/assets/…`), du modèle de marque et les QR codes (auparavant `same-site`). Nécessaire pour l’aperçu de signature (iframe isolée) et pour l’affichage des images dans les webmails. Les types de contenu restent ceux des images ré-encodées (PNG/JPEG/WebP/GIF, jamais SVG/HTML).
+- **Aperçu de signature** : document isolé (`sandbox allow-same-origin`, sans script) servi avec `img-src 'self' https: http: data:`, hauteur ajustée au contenu.
+- **QR codes** : un seul moteur côté serveur (`/<id>/qr.png`, `/<id>/qr.svg`, `/api/cards/<id>/qr.{png,svg}`), style enregistré par carte et refusé (`400 qr_unreadable`) si le contraste est insuffisant. La dépendance front `qr-code-styling` est supprimée.
+- **Fonds visio** : générés dans le navigateur (aucune ressource externe), avec le QR configuré pour la carte ; le choix de modèle et d’options est enregistré par carte.
+- **Invitations** : e-mail HTML FR/EN (avec version texte, bouton, date d’expiration), renvoi, révocation ; le super-admin peut attribuer des cartes à un utilisateur existant ou à une nouvelle invitation (les cartes apparaissent à la première connexion). Actions tracées dans le journal d’audit.
+
+Nouvelles routes API : `GET /api/cards/{id}/palette`, `PUT /api/cards/{id}/qr-style`, `GET /api/cards/{id}/qr.{png,svg}`, `PUT /api/cards/{id}/virtual-background`, `POST /api/cards/{id}/design/unlink`, `/api/designs` (CRUD + `POST /{id}/apply`), `POST /api/admin/cards/assign`, `POST|DELETE /api/orgs/{id}/brand/logo?variant=dark`. Toutes passent aussi par `POST` + `X-HTTP-Method-Override` (proxy).
+
+### Déploiement
+
+Identique à la section 4 (sauvegarde, `docker compose build app && docker compose up -d app`) ; les migrations 008 et 009 s’appliquent avant l’écoute. Vérifications supplémentaires :
+
+```bash
+curl -fsSI https://web-card.fr/<id>/qr.svg | grep -i -e content-type -e cross-origin-resource-policy
+```
+
+Recette : onglet Signature (photo, logo et icônes visibles dans l’aperçu clair et sombre, sans ascenseur interne), onglet Fonds visio (enregistrer, recharger la page, télécharger), Admin → Cartes → Attribuer.
+
+Un script de bout en bout est fourni : `e2e/signature-preview.mjs` (voir l’en-tête du fichier).

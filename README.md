@@ -29,6 +29,10 @@ internal/vcard         génération vCard (copie à l’identique de la vCard hi
 internal/upload        validation des images (PNG/JPEG/WebP/GIF uniquement, ré-encodage, pas de SVG/HTML)
 internal/webhook       webhooks HMAC-SHA256, protection SSRF
 internal/middleware    CSP, en-têtes de sécurité, same-origin (CSRF), limites de débit, IP réelle derrière proxy
+internal/qrstyle       moteur QR unique (PNG/SVG) : couleurs et dégradés des modules, yeux, logo, contrôle de contraste
+internal/palette       couleurs dominantes du logo (palette proposée)
+internal/logos         choix du logo clair ou sombre selon la luminance du fond
+internal/signature     signatures e-mail (11 mises en page, HTML en tableaux, images en URL absolues)
 frontend/src/site      site vitrine        frontend/src/app    espace utilisateur
 frontend/src/admin     espace super-admin  frontend/src/card   rendu des cartes publiques
 ```
@@ -74,6 +78,8 @@ TEST_DATABASE_URL='postgres://webcard:webcard@localhost:5432/webcard_test?sslmod
 go vet ./...
 cd frontend && npm run lint && npm test -- --run && npm run build
 ```
+
+Test de bout en bout (navigateur) de l’aperçu de signature et des fonds visio : `e2e/signature-preview.mjs` (instructions en tête du fichier).
 
 Les tests Go couvrent l’authentification (lien magique en deux étapes, sessions, invitations), les permissions (rôles d’organisation, super-admin), les routes publiques historiques et la parité vCard, l’upload, les leads (consentement, CSV sans injection de formules), les webhooks (SSRF, signature) et la migration d’une base au schéma de `main @71a830c` avec données.
 Les tests front vérifient l’absence d’attributs `style=` et de ressources externes, et la parité des dictionnaires FR/EN.
