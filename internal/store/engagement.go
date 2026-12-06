@@ -175,6 +175,7 @@ type Contact struct {
 	Notes       string                 `json:"notes"`
 	Tags        []string               `json:"tags"`
 	ConsentText string                 `json:"consent_text"`
+	ConsentVer  string                 `json:"consent_version"`
 	ConsentedAt *time.Time             `json:"consented_at,omitempty"`
 	CreatedAt   time.Time              `json:"created_at"`
 	UpdatedAt   time.Time              `json:"updated_at"`
@@ -188,7 +189,7 @@ func (s *Store) ListContacts(ctx context.Context, orgID uuid.UUID, cardID *uuid.
 	rows, err := s.pool.Query(ctx, `
 		SELECT oc.id, oc.card_id,
 			COALESCE(NULLIF(trim(concat(c.data->>'firstname', ' ', c.data->>'lastname')), ''), c.data->>'company', c.public_id, ''),
-			oc.data, oc.notes, oc.tags, COALESCE(ls.consent_text, ''), ls.consented_at, oc.created_at, oc.updated_at
+			oc.data, oc.notes, oc.tags, COALESCE(ls.consent_text, ''), COALESCE(ls.consent_version, ''), ls.consented_at, oc.created_at, oc.updated_at
 		FROM org_contacts oc
 		LEFT JOIN contact_cards c ON c.id = oc.card_id
 		LEFT JOIN lead_submissions ls ON ls.id = oc.lead_id
@@ -204,7 +205,7 @@ func (s *Store) ListContacts(ctx context.Context, orgID uuid.UUID, cardID *uuid.
 	for rows.Next() {
 		var c Contact
 		var data []byte
-		if err := rows.Scan(&c.ID, &c.CardID, &c.CardName, &data, &c.Notes, &c.Tags, &c.ConsentText, &c.ConsentedAt, &c.CreatedAt, &c.UpdatedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.CardID, &c.CardName, &data, &c.Notes, &c.Tags, &c.ConsentText, &c.ConsentVer, &c.ConsentedAt, &c.CreatedAt, &c.UpdatedAt); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal(data, &c.Data)
