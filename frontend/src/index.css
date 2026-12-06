@@ -1,0 +1,16 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "WebCard Sans";
+  src: local("Segoe UI"), local("Helvetica Neue"), local("Arial");
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  font-family: "WebCard Sans", system-ui, sans-serif;
+}

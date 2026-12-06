@@ -1,0 +1,22 @@
+{
+  "nav": {
+    "home": "Accueil",
+    "examples": "Exemples",
+    "themes": "Thèmes",
+    "qr": "QR Code",
+    "signatures": "Signatures",
+    "contact": "Contact",
+    "login": "Connexion",
+    "app": "Espace client"
+  },
+  "hero": {
+    "title": "Votre carte de visite web, partageable en un clic",
+    "subtitle": "WebCard V2 : fiches contact modernes, QR personnalisés et signatures email pour votre équipe."
+  },
+  "login": {
+    "title": "Connexion sur invitation",
+    "email": "Adresse e-mail",
+    "submit": "Recevoir un lien magique",
+    "hint": "Aucune inscription libre. Contactez votre administrateur."
+  }
+}

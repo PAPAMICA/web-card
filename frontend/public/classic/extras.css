@@ -1,0 +1,56 @@
+.wc-classic-scope .loading-welcome.active {
+  background-color: var(--wc-welcome-bg, #ffffff);
+}
+
+.wc-classic-scope .loading-bar.indeterminate {
+  background-color: var(--wc-color1, #0288d1);
+}
+
+.wc-classic-scope .vcard-header {
+  background: linear-gradient(135deg, var(--wc-color1, #0288d1), var(--wc-color2, #64b5f6));
+}
+
+.wc-classic-scope .vcard-top-info .img {
+  background-image: var(--wc-avatar, none);
+  background-size: cover;
+  background-position: center;
+}
+
+.wc-classic-scope .wc-fab-download,
+.wc-classic-scope .wc-fab-download .iconFab {
+  background-color: var(--wc-color2, #607d8b);
+  color: var(--wc-fab-text, #fff);
+}
+
+.wc-classic-scope .wc-fab-header-text {
+  color: var(--wc-color2, #607d8b);
+}
+
+.wc-classic-scope #welcomeImg {
+  max-width: var(--wc-welcome-size, 100px);
+  max-height: var(--wc-welcome-size, 100px);
+}
+
+@keyframes wc-welcome-pulse {
+  0% { transform: scale(1); opacity: 0.85; }
+  100% { transform: scale(1.05); opacity: 1; }
+}
+
+.wc-classic-scope .wc-welcome-pulse {
+  animation: wc-welcome-pulse 1.2s ease-in-out infinite alternate;
+}
+
+.wc-classic-scope #shareFab.open .fixed-blur-bgd {
+  display: block;
+}
+
+.wc-classic-scope #shareFab .fab-body button.icon-fab-close {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.wc-classic-scope #shareFab > button.fab {
+  border: none;
+  cursor: pointer;
+}
