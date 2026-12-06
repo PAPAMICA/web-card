@@ -796,6 +796,7 @@ func TestLegacyConvertPreviewRevertAndAdminAuth(t *testing.T) {
 	must(t, e.st.UpdateCard(ctx, legacy.ID, store.CardUpdate{
 		Label: legacy.Label, Theme: legacy.Theme, ColorMode: legacy.ColorMode, Color1: legacy.Color1, Color2: legacy.Color2,
 		Data: legacy.Data, Wallet: legacy.Wallet, Slug: &slug, Profile: legacy.Profile, FontFamily: legacy.FontFamily,
+		KeepPristine: true,
 	}))
 	must(t, e.st.SetCardDisabled(ctx, legacy.ID, true))
 	expect(t, e.do("GET", "/api/public/cards/"+legacyID, nil), 404, "disabled legacy public")
