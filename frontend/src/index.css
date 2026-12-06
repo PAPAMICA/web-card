@@ -266,11 +266,28 @@
     transform: translateX(1.1rem);
   }
   .panel {
+    min-width: 0;
     background: var(--color-surface);
     border: 1px solid var(--color-line);
     border-radius: 1rem;
     padding: 1.25rem;
     box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
+  }
+  .code-block {
+    margin-top: 0.5rem;
+    max-width: 100%;
+    overflow-x: auto;
+    border-radius: 0.625rem;
+    border: 1px solid var(--color-line);
+    background: var(--color-surface-subtle);
+    padding: 0.75rem 1rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: var(--color-ink);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
   .panel-header {
     display: flex;

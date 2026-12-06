@@ -1,15 +1,16 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { IconCard, IconPlus, IconSearch, IconUpload } from '../components/icons'
-import { Button, EmptyState, ErrorBox, Input, Loading, Modal, PageHeader, Segmented, Select, useErrorMessage, useToast } from '../components/ui'
+import { Button, ErrorBox, Input, Modal, Segmented, Select, Spinner, useErrorMessage, useToast } from '../components/ui'
 import { api } from '../lib/api'
 import { canManageCards, useAuth } from '../lib/auth'
 import { displayName } from '../lib/card'
-import { useAsync } from '../lib/hooks'
+import { useAsync, useDocumentTitle } from '../lib/hooks'
 import type { Card, Member } from '../lib/types'
-import { CardTile } from './CardTile'
+import { CardPreview, NewCardTile } from './CardPreview'
 import { ImportCsvModal } from './ImportCsv'
+import './dashboard/dashboard.css'
 
 export function NewCardModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation()
@@ -90,6 +91,19 @@ export function NewCardModal({ open, onClose }: { open: boolean; onClose: () => 
   )
 }
 
+function ListEmpty({ icon, title, text, action }: { icon: ReactNode; title: ReactNode; text: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="dash-empty">
+      <span className="dash-empty-icon">{icon}</span>
+      <div className="min-w-0">
+        <p className="dash-empty-title">{title}</p>
+        <p className="dash-empty-text">{text}</p>
+        {action && <div className="mt-3">{action}</div>}
+      </div>
+    </div>
+  )
+}
+
 export default function CardsList() {
   const { t } = useTranslation()
   const { org, me } = useAuth()
@@ -99,35 +113,37 @@ export default function CardsList() {
   const [newOpen, setNewOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const cards = useAsync(() => (scope === 'org' && org ? api.get<Card[]>(`/orgs/${org.id}/cards`) : api.get<Card[]>('/cards')), [scope, org?.id])
+  useDocumentTitle(t('cards.title') + ' · WebCard')
 
   const list = useMemo(() => {
-    const all = (cards.data ?? []).filter((c) => scope === 'org' || !org || c.organization_id === org.id)
+    const all = (cards.data ?? []).filter((c) => !c.deleted_at && (scope === 'org' || !org || c.organization_id === org.id))
     const needle = q.trim().toLowerCase()
     if (!needle) return all
     return all.filter((c) => [c.label, displayName(c.data), c.data.job, c.data.company, c.public_id, c.slug].some((x) => String(x ?? '').toLowerCase().includes(needle)))
   }, [cards.data, q, scope, org])
 
   return (
-    <>
-      <PageHeader
-        title={t('cards.title')}
-        description={t('cards.subtitle')}
-        actions={
-          <>
-            {manager && (
-              <Button variant="secondary" onClick={() => setImportOpen(true)}>
-                <IconUpload size={16} />
-                {t('cards.import')}
-              </Button>
-            )}
-            <Button onClick={() => setNewOpen(true)} disabled={!org}>
-              <IconPlus size={16} />
-              {t('cards.new')}
+    <div className="dash">
+      <header className="dash-hero">
+        <div className="min-w-0">
+          <h1 className="page-title">{t('cards.title')}</h1>
+          <p className="page-desc">{t('cards.subtitle')}</p>
+        </div>
+        <div className="dash-hero-actions">
+          {manager && (
+            <Button variant="secondary" onClick={() => setImportOpen(true)}>
+              <IconUpload size={16} />
+              {t('cards.import')}
             </Button>
-          </>
-        }
-      />
-      <div className="mb-5 flex flex-wrap items-center gap-3">
+          )}
+          <Button onClick={() => setNewOpen(true)} disabled={!org}>
+            <IconPlus size={16} />
+            {t('cards.new')}
+          </Button>
+        </div>
+      </header>
+
+      <div className="dash-toolbar">
         {manager && (
           <Segmented
             value={scope}
@@ -138,39 +154,42 @@ export default function CardsList() {
             ]}
           />
         )}
-        <div className="relative w-full max-w-xs">
-          <IconSearch size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-          <Input className="pl-9" placeholder={t('common.search')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('common.search')} />
+        <div className="dash-search">
+          <IconSearch size={16} className="dash-search-icon" aria-hidden />
+          <Input placeholder={t('common.search')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('common.search')} />
         </div>
       </div>
+
       <ErrorBox error={cards.error} onRetry={cards.reload} />
       {cards.loading ? (
-        <Loading />
-      ) : list.length === 0 ? (
-        <div className="panel">
-          <EmptyState
-            icon={<IconCard />}
-            title={org ? t('cards.empty') : t('cards.noOrg')}
-            description={org ? t('cards.emptyText') : t('cards.noOrgText')}
-            action={
-              org && (
-                <Button onClick={() => setNewOpen(true)}>
-                  <IconPlus size={16} />
-                  {t('cards.new')}
-                </Button>
-              )
-            }
-          />
+        <div className="dash-loading">
+          <Spinner />
         </div>
+      ) : list.length === 0 ? (
+        <ListEmpty
+          icon={<IconCard size={20} />}
+          title={org ? t('cards.empty') : t('cards.noOrg')}
+          text={org ? t('cards.emptyText') : t('cards.noOrgText')}
+          action={
+            org && (
+              <Button onClick={() => setNewOpen(true)}>
+                <IconPlus size={16} />
+                {t('cards.new')}
+              </Button>
+            )
+          }
+        />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="dash-cards">
           {list.map((c) => (
-            <CardTile key={c.id} card={c} to={`/app/cards/${c.id}`} />
+            <CardPreview key={c.id} card={c} showSourceTags />
           ))}
+          {org && <NewCardTile onClick={() => setNewOpen(true)} />}
         </div>
       )}
+
       <NewCardModal open={newOpen} onClose={() => setNewOpen(false)} />
       {org && <ImportCsvModal open={importOpen} orgId={org.id} onClose={() => setImportOpen(false)} onDone={cards.reload} />}
-    </>
+    </div>
   )
 }
