@@ -8,6 +8,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: {
     chunkSizeWarningLimit: 700,
+    assetsInlineLimit: 0,
   },
   server: {
     proxy: {
