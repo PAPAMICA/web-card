@@ -512,6 +512,24 @@
     background: var(--color-brand-50);
     color: var(--color-brand-600);
   }
+  .stat-trend-up {
+    font-weight: 600;
+    color: #059669;
+  }
+  .stat-trend-down {
+    font-weight: 600;
+    color: #dc2626;
+  }
+  .sparkline {
+    color: var(--color-brand-500);
+  }
+  .sparkline-line {
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
   .table-wrap {
     overflow-x: auto;
     border: 1px solid var(--color-line);
@@ -623,30 +641,121 @@
       box-shadow 0.15s,
       transform 0.15s;
   }
-  .card-tile:hover {
+  .card-tile:hover,
+  .card-tile-rich:hover {
     box-shadow: 0 12px 30px -14px rgb(15 23 42 / 0.3);
   }
+  .card-tile-rich {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    background: #fff;
+    border: 1px solid var(--color-line);
+    border-radius: 1rem;
+    overflow: hidden;
+  }
+  .card-tile-main {
+    display: block;
+    flex: 1;
+    color: inherit;
+    text-decoration: none;
+  }
+  .card-tile-main:hover {
+    color: inherit;
+  }
   .tile-banner {
-    height: 4.5rem;
+    position: relative;
+    height: 5rem;
     background: linear-gradient(135deg, var(--c1, #1d4ed8), var(--c2, #0ea5e9));
   }
+  .tile-banner-cover {
+    background: #0f172a;
+  }
+  .tile-banner-photo {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .tile-banner-logo {
+    position: absolute;
+    right: 0.65rem;
+    bottom: 0.5rem;
+    max-height: 1.75rem;
+    max-width: 45%;
+    object-fit: contain;
+    object-position: right bottom;
+    filter: brightness(0) invert(1);
+    pointer-events: none;
+  }
+  .tile-banner-logo-dark {
+    filter: none;
+  }
+  .tile-body {
+    padding: 0 1rem 1rem;
+  }
+  .tile-head {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.75rem;
+    margin-top: -1.5rem;
+  }
+  .tile-head-text {
+    padding-bottom: 0.15rem;
+  }
   .tile-avatar {
-    width: 3.5rem;
-    height: 3.5rem;
-    margin-top: -1.75rem;
+    width: 3.25rem;
+    height: 3.25rem;
+    flex-shrink: 0;
     border-radius: 9999px;
     border: 3px solid #fff;
-    background: linear-gradient(135deg, var(--c1, #1d4ed8), var(--c2, #0ea5e9));
+    background: #f1f5f9;
     display: grid;
     place-items: center;
     overflow: hidden;
-    color: #fff;
+    color: var(--color-ink);
     font-weight: 700;
+    font-size: 0.9rem;
+  }
+  .tile-avatar-photo {
+    background: #fff;
   }
   .tile-avatar img {
     width: 100%;
     height: 100%;
     object-fit: cover;
+  }
+  .theme-chip {
+    display: inline-block;
+    max-width: 100%;
+    padding: 0.15rem 0.55rem;
+    border-radius: 9999px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    background: var(--color-brand-50);
+    color: var(--color-brand-800);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+  }
+  .tile-actions {
+    display: flex;
+    border-top: 1px solid var(--color-line);
+    background: #f8fafc;
+  }
+  .tile-action {
+    flex: 1;
+    border-radius: 0;
+    border: 0;
+    min-height: 2.5rem;
+  }
+  .tile-action:not(:last-child) {
+    border-right: 1px solid var(--color-line);
+  }
+  .tile-action:hover {
+    background: #fff;
   }
   .thumb-scale {
     transform: scale(0.72);
@@ -1076,6 +1185,33 @@
     border-color: var(--color-brand-600);
     color: var(--color-brand-700);
   }
+  .tool-tile {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.85rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--color-line);
+    border-radius: 0.875rem;
+    background: #fff;
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s;
+  }
+  .tool-tile:hover {
+    border-color: var(--color-brand-600);
+    box-shadow: 0 4px 14px -8px rgb(37 99 235 / 0.55);
+    color: inherit;
+  }
+  .tool-tile-icon {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 0.65rem;
+    background: var(--color-brand-50);
+    color: var(--color-brand-700);
+  }
   .img-thumb-round {
     border-radius: 9999px;
   }
@@ -1241,5 +1377,52 @@
   from {
     opacity: 0;
     transform: translateY(6px);
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  @layer base {
+    :root {
+      color-scheme: dark;
+    }
+    body {
+      --color-ink: #f1f5f9;
+      --color-muted: #94a3b8;
+      --color-line: #334155;
+      --color-canvas: #0f172a;
+    }
+  }
+  .stat,
+  .card-tile,
+  .card-tile-rich,
+  .panel,
+  .table-wrap table,
+  .tool-link,
+  .tool-tile,
+  .input,
+  .btn-secondary {
+    background: #1e293b;
+  }
+  .tile-actions {
+    background: #172033;
+  }
+  .tile-action:hover {
+    background: #1e293b;
+  }
+  .tile-avatar {
+    border-color: #1e293b;
+    background: #334155;
+    color: #f8fafc;
+  }
+  .theme-chip {
+    background: rgb(37 99 235 / 0.2);
+    color: #bfdbfe;
+  }
+  .input-addon {
+    background: #172033;
+  }
+  aside.bg-white,
+  .border-b.bg-white {
+    background: #1e293b !important;
   }
 }

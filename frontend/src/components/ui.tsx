@@ -446,15 +446,50 @@ export function CopyField({ label, value, multiline, breakAll }: { label?: React
   )
 }
 
-export function StatCard({ label, value, hint, icon }: { label: ReactNode; value: ReactNode; hint?: ReactNode; icon?: ReactNode }) {
+export function Sparkline({ values, width = 72, height = 28 }: { values: number[]; width?: number; height?: number }) {
+  if (values.length < 2) return null
+  const w = width
+  const h = height
+  const step = w / (values.length - 1)
+  const coords = values.map((v, i) => `${(i * step).toFixed(1)},${(h - 1 - v * (h - 2)).toFixed(1)}`)
+  return (
+    <svg className="sparkline" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden focusable="false">
+      <polyline className="sparkline-line" points={coords.join(' ')} />
+    </svg>
+  )
+}
+
+export function StatCard({
+  label,
+  value,
+  hint,
+  icon,
+  trend,
+  sparkline,
+}: {
+  label: ReactNode
+  value: ReactNode
+  hint?: ReactNode
+  icon?: ReactNode
+  trend?: ReactNode
+  sparkline?: number[]
+}) {
   return (
     <div className="stat">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-start justify-between gap-2">
         <span className="text-sm text-muted">{label}</span>
-        {icon && <span className="stat-icon">{icon}</span>}
+        <div className="flex shrink-0 items-center gap-2">
+          {sparkline && sparkline.length > 0 ? <Sparkline values={sparkline} /> : null}
+          {icon && <span className="stat-icon">{icon}</span>}
+        </div>
       </div>
-      <div className="mt-2 text-2xl font-semibold tracking-tight text-ink">{value}</div>
-      {hint && <div className="mt-1 text-xs text-muted">{hint}</div>}
+      <div className="mt-2 text-2xl font-semibold tracking-tight text-ink tabular-nums">{value}</div>
+      {(trend || hint) && (
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+          {trend}
+          {hint && <span className="text-muted">{hint}</span>}
+        </div>
+      )}
     </div>
   )
 }
