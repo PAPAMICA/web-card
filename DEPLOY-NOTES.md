@@ -58,6 +58,10 @@ Variables existantes inchangées : `HTTP_ADDR`, `PUBLIC_BASE_URL`, `DATABASE_URL
 
 Les erreurs d’envoi SMTP sont journalisées (`level=ERROR msg="échec d'envoi SMTP" kind=… to=… err=…`) et visibles dans l’admin via **Système → Tester l’envoi**.
 
+### Webhooks : changement de signature
+
+La signature couvre désormais l’horodatage : `X-WebCard-Signature: sha256=<hex(HMAC-SHA256(secret, X-WebCard-Timestamp + "." + corps brut))>`. Les récepteurs existants qui vérifiaient `HMAC(secret, corps)` doivent être adaptés, et peuvent refuser les horodatages de plus de 5 minutes.
+
 ## 4. Mise à jour de la production (depuis `71a830c`)
 
 1. **Sauvegarder** la base et les médias :

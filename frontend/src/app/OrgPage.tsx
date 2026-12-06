@@ -521,7 +521,7 @@ function WebhookTab({ orgId }: { orgId: string }) {
           <div className="text-sm text-muted">
             <p className="font-medium text-ink">{t('webhook.verify')}</p>
             <p className="mt-1">{t('webhook.verifyText')}</p>
-            <pre className="mt-2 overflow-x-auto rounded-lg bg-slate-900 p-3 font-mono text-xs text-slate-100">{'X-WebCard-Signature: sha256=<hex(HMAC-SHA256(secret, body))>\nX-WebCard-Event: lead.created'}</pre>
+            <pre className="mt-2 overflow-x-auto rounded-lg bg-slate-900 p-3 font-mono text-xs text-slate-100">{'X-WebCard-Timestamp: <unix seconds>\nX-WebCard-Signature: sha256=<hex(HMAC-SHA256(secret, timestamp + "." + body))>\nX-WebCard-Event: lead.created'}</pre>
           </div>
         </div>
       </Panel>

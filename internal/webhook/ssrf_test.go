@@ -3,6 +3,7 @@ package webhook
 import (
 	"net"
 	"testing"
+	"time"
 )
 
 func TestForbiddenAddresses(t *testing.T) {
@@ -44,8 +45,16 @@ func TestValidateWebhookURL(t *testing.T) {
 
 func TestSignVerify(t *testing.T) {
 	b := []byte(`{"event":"lead.created"}`)
-	sig := Sign(b, "secret")
-	if !Verify(b, "secret", sig) || Verify(b, "other", sig) {
+	now := time.Unix(1_800_000_000, 0)
+	ts := "1800000000"
+	sig := Sign(ts, b, "secret")
+	if !Verify(ts, b, "secret", sig, now) || Verify(ts, b, "other", sig, now) {
 		t.Fatal("signature mismatch")
+	}
+	if Verify("1800000001", b, "secret", sig, now) {
+		t.Fatal("signature must cover the timestamp")
+	}
+	if Verify(ts, b, "secret", sig, now.Add(MaxSkew+time.Second)) {
+		t.Fatal("old timestamp must be rejected")
 	}
 }

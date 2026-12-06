@@ -838,7 +838,7 @@ export const en: Dict = {
     deleteTitle: 'Delete the webhook?',
     secretOnce: 'Here is the signing secret. Copy it now: it will not be shown again.',
     verify: 'Verify the signature',
-    verifyText: 'Each request is signed with HMAC-SHA256 over the raw body, using your secret.',
+    verifyText: 'Each request is signed with HMAC-SHA256, using your secret, over the X-WebCard-Timestamp value, a dot, then the raw body. Reject requests whose timestamp is more than 5 minutes old to prevent replays.',
     deliveries: 'Recent deliveries',
     noDeliveries: 'No deliveries yet.',
     event: 'Event',

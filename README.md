@@ -108,7 +108,7 @@ Toute la configuration passe par l’environnement. Voir [`.env.example`](.env.e
 - Lien magique : la page de destination demande un clic (POST) avant de consommer le jeton, ce qui neutralise les pré-chargeurs de liens des messageries.
 - Contrôle d’origine sur toutes les requêtes API non idempotentes, cookies `HttpOnly` + `SameSite=Lax` (+ `Secure` en https).
 - Uploads ré-encodés, SVG/HTML refusés, jamais de listing de répertoire.
-- Webhooks signés (`X-WebCard-Signature: sha256=<hmac>`), adresses privées/locales refusées (SSRF), y compris après résolution DNS.
+- Webhooks signés : `X-WebCard-Signature: sha256=<hex(HMAC-SHA256(secret, timestamp + "." + corps))>`, où `timestamp` est la valeur de `X-WebCard-Timestamp` (secondes Unix). Le récepteur recalcule la signature sur le corps brut et refuse les horodatages de plus de 5 minutes (anti-rejeu) ; implémentation de référence : `webhook.Verify`. Adresses privées/locales refusées (SSRF), y compris après résolution DNS.
 - Vérifications de rôle côté serveur pour chaque route utilisateur et admin ; actions sensibles tracées dans le journal d’audit.
 
 ## Docker Compose

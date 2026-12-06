@@ -173,8 +173,9 @@ func Post(targetURL, secret, event string, payload interface{}) Result {
 	req.Header.Set("User-Agent", "WebCard-Webhook/1.0")
 	req.Header.Set("X-WebCard-Event", event)
 	req.Header.Set("X-WebCard-Delivery", deliveryID)
-	req.Header.Set("X-WebCard-Timestamp", fmt.Sprint(ts.Unix()))
-	req.Header.Set("X-WebCard-Signature", "sha256="+Sign(body, secret))
+	stamp := fmt.Sprint(ts.Unix())
+	req.Header.Set("X-WebCard-Timestamp", stamp)
+	req.Header.Set("X-WebCard-Signature", "sha256="+Sign(stamp, body, secret))
 	resp, err := client.Do(req)
 	if err != nil {
 		return res(0, err)

@@ -836,7 +836,7 @@ export const fr = {
     deleteTitle: 'Supprimer le webhook ?',
     secretOnce: 'Voici le secret de signature. Copiez-le maintenant : il ne sera plus affiché.',
     verify: 'Vérifier la signature',
-    verifyText: 'Chaque requête est signée avec HMAC-SHA256 sur le corps brut, avec votre secret.',
+    verifyText: 'Chaque requête est signée avec HMAC-SHA256 et votre secret, sur la valeur de X-WebCard-Timestamp, un point, puis le corps brut. Refusez les requêtes dont l’horodatage date de plus de 5 minutes pour éviter les rejeux.',
     deliveries: 'Derniers envois',
     noDeliveries: 'Aucun envoi pour le moment.',
     event: 'Événement',
