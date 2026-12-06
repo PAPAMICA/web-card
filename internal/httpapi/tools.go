@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -8,9 +9,13 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
+	"unicode/utf8"
+
+	"github.com/go-chi/chi/v5"
 
 	"github.com/PAPAMICA/web-card/internal/carddata"
 	"github.com/PAPAMICA/web-card/internal/models"
@@ -97,8 +102,78 @@ func boolQ(r *http.Request, k string, def bool) bool {
 	return def
 }
 
-func (s *Server) signatureFor(r *http.Request, c *models.ContactCard) string {
-	q := r.URL.Query()
+// imageSize reads the natural size of an uploaded image (0×0 when unknown).
+func imageSize(path string) (int, int) {
+	if path == "" {
+		return 0, 0
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return 0, 0
+	}
+	defer f.Close()
+	cfg, _, err := image.DecodeConfig(f)
+	if err != nil {
+		return 0, 0
+	}
+	return cfg.Width, cfg.Height
+}
+
+// signatureOptions reads the editor configuration: a base64url JSON document in
+// `cfg`, or the individual query parameters used before the redesign.
+func signatureOptions(q url.Values) (signature.Options, error) {
+	var o signature.Options
+	if raw := q.Get("cfg"); raw != "" {
+		if len(raw) > 16<<10 {
+			return o, validationError("configuration de signature trop longue")
+		}
+		b, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(raw, "="))
+		if err != nil {
+			return o, validationError("configuration de signature invalide")
+		}
+		if err := json.Unmarshal(b, &o); err != nil {
+			return o, validationError("configuration de signature invalide")
+		}
+		return o, nil
+	}
+	atoi := func(k string) int { n, _ := strconv.Atoi(q.Get(k)); return n }
+	o = signature.Options{
+		Layout: q.Get("layout"), PhotoShape: q.Get("photo_shape"), PhotoSize: atoi("photo_size"), LogoWidth: atoi("logo_width"),
+		Font: q.Get("font"), NameSize: atoi("name_size"), TextSize: atoi("text_size"), Accent: q.Get("color"), Text: q.Get("text"),
+		DividerColor: q.Get("divider_color"), Divider: q.Get("divider"), Spacing: q.Get("spacing"), SocialSize: atoi("social_size"),
+		CardLabel: q.Get("card_label"), CTAText: q.Get("cta_text"), CTAURL: q.Get("cta_url"), Banner: q.Get("banner") == "1" || q.Get("banner") == "true",
+		Background: q.Get("background"),
+		IconStyle:  map[string]string{"color": "filled", "mono": "filled", "outline": "outline", "text": "none"}[q.Get("social_style")],
+		Show:       map[string]bool{},
+	}
+	if q.Has("disclaimer") {
+		v := q.Get("disclaimer")
+		o.Disclaimer = &v
+	}
+	legacy := map[string]string{"job": "job", "company": "company", "email": "emails", "website": "websites", "address": "address",
+		"socials": "socials", "qr": "qr", "card": "card", "vcard": "vcard", "wallet": "wallet"}
+	for k, v := range legacy {
+		if q.Has(k) {
+			o.Show[v] = q.Get(k) == "1" || q.Get(k) == "true"
+		}
+	}
+	if q.Get("photo") == "0" {
+		o.PhotoPos = "none"
+	}
+	if q.Get("logo") == "0" {
+		o.LogoPos = "none"
+	}
+	if q.Get("phone") == "0" && q.Get("mobile") == "0" {
+		o.Show["phones"] = false
+	}
+	return o, nil
+}
+
+func (s *Server) signatureFor(r *http.Request, c *models.ContactCard) (string, error) {
+	o, err := signatureOptions(r.URL.Query())
+	if err != nil {
+		return "", err
+	}
 	brand := s.brandOf(r, c.OrganizationID)
 	d := carddata.Normalize(carddata.Parse(c.Data), s.readOriginal(c))
 	a := s.assetsOf(c, d, brand)
@@ -108,30 +183,32 @@ func (s *Server) signatureFor(r *http.Request, c *models.ContactCard) string {
 		}
 		return s.cfg.PublicBaseURL + u
 	}
-	color := q.Get("color")
-	if color == "" {
-		color = c.Color1
+	if o.Accent == "" {
+		o.Accent = c.Color1
 	}
-	disclaimer := q.Get("disclaimer")
-	if disclaimer == "" && brand != nil && !q.Has("disclaimer") {
-		disclaimer = brand.LegalFooter
+	if o.Disclaimer == nil && brand != nil && brand.LegalFooter != "" {
+		v := brand.LegalFooter
+		o.Disclaimer = &v
 	}
-	show := map[string]bool{}
-	for _, f := range signature.Fields {
-		if q.Has(f) {
-			show[f] = boolQ(r, f, true)
-		}
+	lightFile, darkFile := s.logoFiles(c, brand)
+	img := func(u, path string) signature.Image {
+		w, h := imageSize(path)
+		return signature.Image{URL: abs(u), W: w, H: h}
 	}
-	atoi := func(k string) int { n, _ := strconv.Atoi(q.Get(k)); return n }
+	banner := ""
+	if c.BannerPath != nil {
+		banner = *c.BannerPath
+	}
 	pub := s.cfg.PublicBaseURL + "/" + c.PublicID
 	assets := signature.Assets{
-		CardURL:     s.cardPublicURL(c) + "?src=email",
-		PhotoURL:    abs(a.Avatar),
-		LogoURL:     abs(a.Logo),
-		LogoDarkURL: abs(a.LogoDark),
-		BannerURL:   abs(a.Banner),
-		QRURL:       pub + "/qr.png?size=240&v=" + strconv.FormatInt(c.UpdatedAt.Unix(), 10),
-		VCardURL:    pub + "/vcard.vcf",
+		CardURL:  s.cardPublicURL(c) + "?src=email",
+		Photo:    signature.Image{URL: abs(a.Avatar)},
+		Logo:     img(a.Logo, lightFile),
+		LogoDark: img(a.LogoDark, darkFile),
+		Banner:   img(a.Banner, banner),
+		QRURL:    pub + "/qr.png?size=240&v=" + strconv.FormatInt(c.UpdatedAt.Unix(), 10),
+		VCardURL: pub + "/vcard.vcf",
+		IconBase: s.cfg.PublicBaseURL,
 	}
 	if s.cfg.AppleWalletEnabled() {
 		assets.AppleURL = pub + "/wallet.pkpass"
@@ -139,30 +216,7 @@ func (s *Server) signatureFor(r *http.Request, c *models.ContactCard) string {
 	if s.cfg.GoogleWalletEnabled() {
 		assets.GoogleURL = pub + "/wallet/google"
 	}
-	return signature.Render(d, assets, signature.Options{
-		Layout:       q.Get("layout"),
-		Show:         show,
-		PhotoShape:   q.Get("photo_shape"),
-		PhotoSize:    atoi("photo_size"),
-		LogoWidth:    atoi("logo_width"),
-		Font:         q.Get("font"),
-		NameSize:     atoi("name_size"),
-		TextSize:     atoi("text_size"),
-		Color:        color,
-		TextColor:    q.Get("text"),
-		LinkColor:    q.Get("link"),
-		DividerColor: q.Get("divider_color"),
-		SocialStyle:  q.Get("social_style"),
-		SocialSize:   atoi("social_size"),
-		Divider:      q.Get("divider"),
-		CardLabel:    trimLen(q.Get("card_label"), 60),
-		CTAText:      trimLen(q.Get("cta_text"), 60),
-		CTAURL:       trimLen(q.Get("cta_url"), 500),
-		Banner:       boolQ(r, "banner", false),
-		Disclaimer:   trimLen(disclaimer, 800),
-		Spacing:      q.Get("spacing"),
-		Background:   q.Get("background"),
-	})
+	return signature.Render(d, assets, o), nil
 }
 
 // handleCardSignature serves the signature as a standalone document. It is shown
@@ -173,7 +227,11 @@ func (s *Server) handleCardSignature(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	frag := s.signatureFor(r, c)
+	frag, err := s.signatureFor(r, c)
+	if err != nil {
+		badRequest(w, err.Error())
+		return
+	}
 	if r.URL.Query().Get("format") == "fragment" {
 		writeJSON(w, http.StatusOK, map[string]string{"html": frag})
 		return
@@ -187,6 +245,25 @@ func (s *Server) handleCardSignature(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", `attachment; filename="signature.html"`)
 	}
 	_, _ = w.Write([]byte(signature.Document(frag, r.URL.Query().Get("dark") == "1")))
+}
+
+// handleSignatureIcon serves the PNG icons referenced by exported signatures.
+// They are public, immutable and embeddable from any mail client.
+func (s *Server) handleSignatureIcon(w http.ResponseWriter, r *http.Request) {
+	style, name, hex, ok := signature.ParseIconFile(chi.URLParam(r, "file"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	b, err := signature.IconPNG(style, name, hex)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
+	_, _ = w.Write(b)
 }
 
 // --- virtual background ---
@@ -208,15 +285,16 @@ func (s *Server) handleVirtualBackground(w http.ResponseWriter, r *http.Request)
 		CardURL:  s.cardPublicURL(c) + "?src=vbg",
 		WithQR:   boolQ(r, "qr", true),
 		Position: q.Get("position"),
+		Dark:     q.Get("style") == "dark" || q.Get("tone") == "dark",
 	}
 	if q.Get("size") == "720" {
 		opts.Width, opts.Height = 1280, 720
 	}
 	if boolQ(r, "logo", true) {
 		brand := s.brandOf(r, c.OrganizationID)
-		bg := map[string]string{"light": "#ffffff", "dark": "#0f172a"}[opts.Style]
-		if bg == "" {
-			bg = c.Color1
+		bg := c.Color1
+		if vbackground.NormalizeStyle(opts.Style) == "studio" {
+			bg = map[bool]string{true: "#181b21", false: "#f6f6f4"}[opts.Dark]
 		}
 		logoPath := s.logoFileOn(c, brand, bg)
 		if logoPath != "" {
@@ -304,11 +382,15 @@ func (s *Server) handlePublicGoogleWallet(w http.ResponseWriter, r *http.Request
 
 // --- saved virtual background design ---
 
-var vbgTemplates = map[string]bool{"minimal": true, "gradient": true, "blur": true, "block": true, "geometric": true,
-	"corporate": true, "mono": true, "watermark": true, "lowerthird": true, "qrcorner": true}
+var vbgTemplates = map[string]bool{"studio": true, "brand": true, "panel": true, "nameplate": true, "horizon": true, "frame": true}
 
-// legacyVbgTemplates maps retired style ids saved before the canvas redesign.
-var legacyVbgTemplates = map[string]string{"dark": "mono", "light": "minimal", "brand": "block"}
+// legacyVbgTemplates maps retired template ids to the closest current design,
+// so saved backgrounds keep working.
+var legacyVbgTemplates = map[string]string{
+	"minimal": "studio", "mono": "studio", "blur": "studio", "watermark": "studio", "light": "studio", "dark": "studio",
+	"gradient": "brand", "brand": "panel", "block": "panel", "lowerthird": "nameplate", "corporate": "horizon",
+	"geometric": "frame", "qrcorner": "frame",
+}
 
 // validVbgOptions checks the options drawn by the client renderer. Unknown keys
 // are dropped, so the stored JSON stays small and predictable.
@@ -317,7 +399,7 @@ func validVbgOptions(in map[string]interface{}) (map[string]interface{}, error) 
 		"template": nil, "tone": {"light", "dark"}, "side": {"left", "right"},
 		"font":    {"inter", "poppins", "roboto", "source-serif", "playfair", "jetbrains"},
 		"logoPos": {"tl", "tr", "bl", "br", "none"}, "preset": {"fhd", "hd", "uhd", "teams", "zoom", "meet"},
-		"format": {"png", "jpg"},
+		"format": {"png", "jpg"}, "plate": {"photo", "logo", "none"}, "qrPos": {"text", "corner"},
 	}
 	if _, hasTpl := in["template"]; !hasTpl {
 		if st, ok := in["style"].(string); ok && st != "" {
@@ -325,6 +407,18 @@ func validVbgOptions(in map[string]interface{}) (map[string]interface{}, error) 
 		}
 	}
 	out := map[string]interface{}{}
+	if s, _ := in["template"].(string); s == "dark" {
+		if _, ok := in["tone"]; !ok {
+			out["tone"] = "dark"
+		}
+	}
+	if sc, ok := in["showContact"].(bool); ok {
+		for _, k := range []string{"showPhone", "showEmail", "showWebsite"} {
+			if _, set := in[k]; !set {
+				out[k] = sc
+			}
+		}
+	}
 	for k, v := range in {
 		switch k {
 		case "template":
@@ -337,7 +431,7 @@ func validVbgOptions(in map[string]interface{}) (map[string]interface{}, error) 
 			} else {
 				return nil, validationError("modèle de fond inconnu")
 			}
-		case "tone", "side", "font", "logoPos", "preset", "format":
+		case "tone", "side", "font", "logoPos", "preset", "format", "plate", "qrPos":
 			s, _ := v.(string)
 			ok := false
 			for _, e := range enums[k] {
@@ -353,12 +447,18 @@ func validVbgOptions(in map[string]interface{}) (map[string]interface{}, error) 
 				return nil, validationError("couleur de fond invalide")
 			}
 			out[k] = strings.ToLower(s)
-		case "gradient", "showName", "showJob", "showCompany", "showContact", "qr", "mirror":
+		case "gradient", "showName", "showJob", "showCompany", "showPhone", "showEmail", "showWebsite", "qr", "qrLabel", "mirror":
 			b, ok := v.(bool)
 			if !ok {
 				return nil, validationError("option de fond invalide : " + k)
 			}
 			out[k] = b
+		case "tagline":
+			str, ok := v.(string)
+			if !ok || utf8.RuneCountInString(str) > 60 {
+				return nil, validationError("accroche trop longue")
+			}
+			out[k] = strings.TrimSpace(str)
 		case "logoSize":
 			n, ok := v.(float64)
 			if !ok || n < 40 || n > 400 {

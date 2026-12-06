@@ -23,7 +23,22 @@ import (
 	"golang.org/x/image/math/fixed"
 )
 
-var Styles = []string{"gradient", "dark", "light", "brand"}
+// Styles are the server-rendered designs (the editor draws the full set).
+var Styles = []string{"studio", "brand"}
+
+// legacyStyles maps the retired style ids of this endpoint.
+var legacyStyles = map[string]string{"light": "studio", "dark": "studio", "gradient": "brand"}
+
+// NormalizeStyle returns the current style for any requested id.
+func NormalizeStyle(s string) string {
+	if m, ok := legacyStyles[s]; ok {
+		return m
+	}
+	if s == "brand" || s == "studio" {
+		return s
+	}
+	return "brand"
+}
 
 type Options struct {
 	Style    string
@@ -38,6 +53,7 @@ type Options struct {
 	WithQR   bool
 	Logo     image.Image
 	Position string // "left" (default) or "right": side where the text block sits
+	Dark     bool   // dark tone of the studio style
 }
 
 var (
@@ -168,98 +184,117 @@ func scaleTo(img image.Image, maxW, maxH int) image.Image {
 	return dst
 }
 
-// GeneratePNG renders a virtual background (default 1920x1080).
+// GeneratePNG renders a virtual background (default 1920x1080) with the same
+// composition as the editor templates: text and QR in the lower third of one
+// side, logo above them, the centre left clear for the speaker.
 func GeneratePNG(o Options) ([]byte, error) {
 	loadFonts()
 	if o.Width <= 0 || o.Height <= 0 || o.Width > 3840 || o.Height > 2160 {
 		o.Width, o.Height = 1920, 1080
 	}
+	o.Style = NormalizeStyle(o.Style)
 	W, H := o.Width, o.Height
-	c1 := ParseHex(o.Color1, color.RGBA{2, 136, 209, 255})
-	c2 := ParseHex(o.Color2, color.RGBA{30, 58, 138, 255})
+	c1 := ParseHex(o.Color1, color.RGBA{29, 78, 216, 255})
+	c2 := ParseHex(o.Color2, color.RGBA{15, 23, 42, 255})
 	img := image.NewRGBA(image.Rect(0, 0, W, H))
-	var fg, sub color.RGBA
-	switch o.Style {
-	case "dark":
-		fillGradient(img, color.RGBA{17, 24, 39, 255}, color.RGBA{3, 7, 18, 255})
-		fg, sub = color.RGBA{255, 255, 255, 255}, lerp(c1, color.RGBA{255, 255, 255, 255}, 0.35)
-	case "light":
-		fillGradient(img, color.RGBA{248, 250, 252, 255}, color.RGBA{226, 232, 240, 255})
-		fg, sub = color.RGBA{15, 23, 42, 255}, c1
-	case "brand":
-		draw.Draw(img, img.Bounds(), image.NewUniform(c1), image.Point{}, draw.Src)
-		fg = color.RGBA{255, 255, 255, 255}
-		if luminance(c1) > 170 {
-			fg = color.RGBA{15, 23, 42, 255}
-		}
-		sub = fg
-	default:
+	white := color.RGBA{255, 255, 255, 255}
+	ink := color.RGBA{17, 24, 39, 255}
+	var fg, sub, accent color.RGBA
+	switch {
+	case o.Style == "brand":
 		fillGradient(img, c1, c2)
-		fg = color.RGBA{255, 255, 255, 255}
+		fg = white
 		if luminance(lerp(c1, c2, 0.5)) > 170 {
-			fg = color.RGBA{15, 23, 42, 255}
+			fg = ink
 		}
-		sub = fg
-	}
-	if o.Style != "light" {
-		roundedRect(img, image.Rect(W*62/100, -H/3, W+W/4, H*45/100), H/3, color.RGBA{255, 255, 255, 18})
-		roundedRect(img, image.Rect(-W/6, H*70/100, W/4, H+H/3), H/4, color.RGBA{255, 255, 255, 12})
-	} else {
-		roundedRect(img, image.Rect(W*62/100, -H/3, W+W/4, H*45/100), H/3, color.RGBA{c1.R, c1.G, c1.B, 30})
+		sub, accent = fg, fg
+	case o.Dark:
+		fillGradient(img, color.RGBA{24, 27, 33, 255}, color.RGBA{14, 16, 20, 255})
+		fg, sub, accent = white, color.RGBA{176, 184, 196, 255}, lerp(c1, white, 0.35)
+	default:
+		fillGradient(img, color.RGBA{246, 246, 244, 255}, color.RGBA{232, 234, 238, 255})
+		fg, sub, accent = ink, color.RGBA{82, 90, 104, 255}, c1
 	}
 
 	scale := float64(H) / 1080
-	margin := int(80 * scale)
-	nameFace := face(boldFont, 64*scale)
-	jobFace := face(regular, 36*scale)
-	compFace := face(boldFont, 30*scale)
-	maxText := W * 45 / 100
+	px := func(v float64) int { return int(v * scale) }
+	margin := px(96)
+	maxText := W * 30 / 100
 	right := o.Position == "right"
-	x := margin
-	align := func(f font.Face, s string) int {
-		if !right {
-			return margin
+	nameFace := face(boldFont, 56*scale)
+	jobFace := face(regular, 30*scale)
+	compFace := face(boldFont, 28*scale)
+
+	qrSize := 0
+	var qimg image.Image
+	if o.WithQR && o.CardURL != "" {
+		if q, err := qrcode.New(o.CardURL, qrcode.Medium); err == nil {
+			q.DisableBorder = true
+			qrSize = px(168)
+			qimg = q.Image(qrSize)
 		}
-		w := textWidth(f, s)
-		if w > maxText {
-			w = maxText
-		}
-		return W - margin - w
 	}
-	y := margin + int(64*scale)
+	lines := []struct {
+		f    font.Face
+		s    string
+		c    color.RGBA
+		step int
+	}{{nameFace, o.Name, fg, 0}, {jobFace, o.Job, sub, px(50)}, {compFace, o.Company, accent, px(44)}}
+	blockH := px(56)
+	for _, l := range lines[1:] {
+		if l.s != "" {
+			blockH += l.step
+		}
+	}
+	bottom := H - margin
+	textX := margin
+	if qimg != nil && !right {
+		textX = margin + qrSize + px(56)
+	}
+	edge := func(f font.Face, s string) int {
+		if !right {
+			return textX
+		}
+		w := min(textWidth(f, s), maxText)
+		r := W - margin
+		if qimg != nil {
+			r -= qrSize + px(56)
+		}
+		return r - w
+	}
+	y := bottom - blockH + px(44)
+	for i, l := range lines {
+		if l.s == "" {
+			continue
+		}
+		if i > 0 {
+			y += l.step
+		}
+		drawText(img, l.f, edge(l.f, l.s), y, l.c, l.s, maxText)
+	}
+	ruleX := textX
+	if right {
+		ruleX = edge(nameFace, o.Name)
+	}
+	roundedRect(img, image.Rect(ruleX, bottom-blockH-px(28), ruleX+px(56), bottom-blockH-px(24)), 0, accent)
+	if qimg != nil {
+		pad := px(14)
+		qx := margin
+		if right {
+			qx = W - margin - qrSize
+		}
+		qy := bottom - qrSize
+		roundedRect(img, image.Rect(qx-pad, qy-pad, qx+qrSize+pad, qy+qrSize+pad), px(16), white)
+		draw.Draw(img, image.Rect(qx, qy, qx+qrSize, qy+qrSize), qimg, image.Point{}, draw.Over)
+	}
 	if o.Logo != nil {
-		logo := scaleTo(o.Logo, int(260*scale), int(110*scale))
+		logo := scaleTo(o.Logo, px(240), px(96))
 		lb := logo.Bounds()
+		x := margin
 		if right {
 			x = W - margin - lb.Dx()
 		}
 		draw.Draw(img, image.Rect(x, margin, x+lb.Dx(), margin+lb.Dy()), logo, lb.Min, draw.Over)
-		y = margin + lb.Dy() + int(80*scale)
-	}
-	drawText(img, nameFace, align(nameFace, o.Name), y, fg, o.Name, maxText)
-	if o.Job != "" {
-		y += int(54 * scale)
-		drawText(img, jobFace, align(jobFace, o.Job), y, sub, o.Job, maxText)
-	}
-	if o.Company != "" {
-		y += int(48 * scale)
-		drawText(img, compFace, align(compFace, o.Company), y, sub, o.Company, maxText)
-	}
-	if o.WithQR && o.CardURL != "" {
-		size := int(200 * scale)
-		q, err := qrcode.New(o.CardURL, qrcode.Medium)
-		if err == nil {
-			q.DisableBorder = true
-			qimg := q.Image(size)
-			pad := int(16 * scale)
-			qx := W - margin - size
-			if right {
-				qx = margin
-			}
-			qy := H - margin - size
-			roundedRect(img, image.Rect(qx-pad, qy-pad, qx+size+pad, qy+size+pad), int(18*scale), color.RGBA{255, 255, 255, 255})
-			draw.Draw(img, image.Rect(qx, qy, qx+size, qy+size), qimg, image.Point{}, draw.Over)
-		}
 	}
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {

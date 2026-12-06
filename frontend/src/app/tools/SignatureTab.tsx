@@ -1,93 +1,40 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconCheck, IconCode, IconCopy, IconDownload } from '../../components/icons'
+import { IconCheck, IconChevronDown, IconChevronUp, IconCode, IconCopy, IconDownload, IconPlus, IconTrash } from '../../components/icons'
 import { AButton, Button, ColorField, Field, Input, Panel, Segmented, Select, Tabs, Textarea, Toggle, cx, useErrorMessage, useToast } from '../../components/ui'
 import { api, qs } from '../../lib/api'
 import { copyText, useDebounced } from '../../lib/hooks'
 import type { Card } from '../../lib/types'
+import {
+  LAYOUT_LOGO,
+  MAX_ENTRIES,
+  MAX_PHONES,
+  PHONE_KINDS,
+  SIG_FONTS,
+  SIG_LAYOUTS,
+  SIG_TOGGLES,
+  cardEmails,
+  cardPhones,
+  cardSocials,
+  cardWebsites,
+  encodeCfg,
+  loadSig,
+  move,
+  sigConfig,
+  sigDefaults,
+  type LogoPos,
+  type PhoneKind,
+  type PhotoPos,
+  type SigEntry,
+  type SigLayout,
+  type SigOptions,
+  type SigPhone,
+  type SigSocial,
+  type SigToggle,
+} from './signatureOptions'
+import './signature.css'
 
-export const SIG_LAYOUTS = ['classic', 'horizontal', 'stacked', 'compact', 'photo-left', 'photo-right', 'logo-center', 'banner', 'minimal', 'executive', 'two-column'] as const
-const SIG_FONTS = ['arial', 'helvetica', 'verdana', 'tahoma', 'trebuchet', 'segoe', 'georgia', 'times', 'garamond', 'courier'] as const
-const FIELDS = ['photo', 'logo', 'job', 'company', 'phone', 'mobile', 'email', 'website', 'address', 'socials', 'qr', 'card', 'vcard', 'wallet'] as const
-type Field = (typeof FIELDS)[number]
 type Client = 'gmail' | 'outlook' | 'apple'
-
-type SigOptions = {
-  layout: (typeof SIG_LAYOUTS)[number]
-  show: Record<Field, boolean>
-  photo_shape: 'round' | 'rounded' | 'square'
-  photo_size: number
-  logo_width: number
-  font: (typeof SIG_FONTS)[number]
-  name_size: number
-  text_size: number
-  color: string
-  text: string
-  link: string
-  divider_color: string
-  social_style: 'color' | 'mono' | 'outline' | 'text'
-  social_size: number
-  divider: 'solid' | 'dashed' | 'dotted' | 'double' | 'none'
-  spacing: 'compact' | 'normal' | 'airy'
-  card_label: string
-  cta_text: string
-  cta_url: string
-  banner: boolean
-  disclaimer: string
-  background: string
-}
-
-const HIDDEN_BY_DEFAULT: Field[] = ['qr', 'vcard', 'wallet']
-
-function defaults(card: Card): SigOptions {
-  return {
-    layout: 'classic',
-    show: Object.fromEntries(FIELDS.map((f) => [f, !HIDDEN_BY_DEFAULT.includes(f)])) as Record<Field, boolean>,
-    photo_shape: 'round',
-    photo_size: 84,
-    logo_width: 110,
-    font: 'arial',
-    name_size: 17,
-    text_size: 13,
-    color: card.color1,
-    text: '#1f2937',
-    link: card.accent_color || card.color1,
-    divider_color: '#e2e8f0',
-    social_style: 'outline',
-    social_size: 22,
-    divider: 'solid',
-    spacing: 'normal',
-    card_label: '',
-    cta_text: '',
-    cta_url: '',
-    banner: false,
-    disclaimer: '',
-    background: '',
-  }
-}
-
-function load(card: Card): SigOptions {
-  const d = defaults(card)
-  try {
-    const raw = localStorage.getItem('wc_sig_' + card.id)
-    if (raw) {
-      const v = JSON.parse(raw) as Partial<SigOptions> & { layout?: string }
-      if ((v.layout as string | undefined) === 'block') v.layout = 'executive'
-      return { ...d, ...v, show: { ...d.show, ...(v.show ?? {}) } }
-    }
-  } catch {
-    /* ignore corrupted preferences */
-  }
-  return d
-}
-
-function toQuery(o: SigOptions): Record<string, string | number | boolean> {
-  const { show, ...rest } = o
-  const out: Record<string, string | number | boolean> = {}
-  for (const [k, v] of Object.entries(rest)) if (v !== '' && v !== undefined) out[k] = v
-  for (const f of FIELDS) out[f] = show[f] ? 1 : 0
-  return out
-}
 
 function Range({ label, value, min, max, onChange }: { label: ReactNode; value: number; min: number; max: number; onChange: (v: number) => void }) {
   return (
@@ -155,27 +102,242 @@ function Group({ title, children, open }: { title: ReactNode; children: ReactNod
   )
 }
 
+/** Wireframe of each layout, drawn with theme colours. */
+function LayoutThumb({ layout }: { layout: SigLayout }) {
+  const a = 'sig-thumb-accent'
+  const i = 'sig-thumb-ink'
+  const m = 'sig-thumb-muted'
+  const contacts = (x: number, y: number, w = 30) => (
+    <>
+      <rect className={m} x={x} y={y} width={w} height={2.5} rx={1} />
+      <rect className={m} x={x} y={y + 6} width={w - 6} height={2.5} rx={1} />
+      <rect className={m} x={x} y={y + 12} width={w - 2} height={2.5} rx={1} />
+    </>
+  )
+  let body: ReactNode
+  switch (layout) {
+    case 'corporate':
+      body = (
+        <>
+          <circle className={m} cx={16} cy={24} r={9} />
+          <rect className={a} x={31} y={10} width={1.5} height={36} />
+          <rect className={i} x={38} y={11} width={40} height={5} rx={1} />
+          <rect className={m} x={38} y={19} width={28} height={3} rx={1} />
+          {contacts(38, 28, 44)}
+          <rect className={a} x={8} y={38} width={18} height={5} rx={1} />
+        </>
+      )
+      break
+    case 'split':
+      body = (
+        <>
+          <circle className={m} cx={14} cy={20} r={7} />
+          <rect className={i} x={6} y={31} width={36} height={5} rx={1} />
+          <rect className={m} x={6} y={39} width={26} height={3} rx={1} />
+          <rect className={a} x={50} y={10} width={1.5} height={36} />
+          {contacts(58, 14, 46)}
+          <rect className={a} x={58} y={36} width={20} height={5} rx={1} />
+        </>
+      )
+      break
+    case 'modern':
+      body = (
+        <>
+          <rect className={a} x={8} y={8} width={22} height={6} rx={1} />
+          <rect className={i} x={8} y={20} width={44} height={5} rx={1} />
+          <rect className={m} x={8} y={28} width={30} height={3} rx={1} />
+          <rect className={a} x={8} y={35} width={12} height={1.5} />
+          <rect className={m} x={8} y={41} width={26} height={2.5} rx={1} />
+          <rect className={m} x={38} y={41} width={26} height={2.5} rx={1} />
+          <rect className={m} x={68} y={41} width={26} height={2.5} rx={1} />
+        </>
+      )
+      break
+    case 'executive':
+      body = (
+        <>
+          <rect className={a} x={6} y={8} width={3} height={40} />
+          <rect className={i} x={16} y={10} width={46} height={6} rx={1} />
+          <rect className={a} x={16} y={19} width={30} height={3} rx={1} />
+          {contacts(16, 28, 44)}
+          <rect className={m} x={84} y={10} width={1} height={36} />
+          <rect className={i} x={92} y={22} width={20} height={8} rx={1} />
+        </>
+      )
+      break
+    case 'compact':
+      body = (
+        <>
+          <circle className={m} cx={14} cy={28} r={7} />
+          <rect className={i} x={27} y={21} width={30} height={5} rx={1} />
+          <rect className={m} x={60} y={22} width={26} height={3} rx={1} />
+          <rect className={m} x={27} y={31} width={22} height={2.5} rx={1} />
+          <rect className={m} x={53} y={31} width={22} height={2.5} rx={1} />
+          <rect className={m} x={79} y={31} width={22} height={2.5} rx={1} />
+        </>
+      )
+      break
+    case 'centered':
+      body = (
+        <>
+          <circle className={m} cx={60} cy={13} r={7} />
+          <rect className={i} x={38} y={24} width={44} height={5} rx={1} />
+          <rect className={m} x={45} y={32} width={30} height={3} rx={1} />
+          <rect className={a} x={54} y={38} width={12} height={1.5} />
+          <rect className={m} x={30} y={44} width={60} height={2.5} rx={1} />
+        </>
+      )
+      break
+  }
+  return (
+    <svg viewBox="0 0 120 56" className="sig-thumb" aria-hidden="true">
+      {body}
+    </svg>
+  )
+}
+
+function RowActions({ i, n, onMove, onRemove, label }: { i: number; n: number; onMove: (d: number) => void; onRemove?: () => void; label: string }) {
+  const { t } = useTranslation()
+  return (
+    <div className="sig-row-actions">
+      <button type="button" className="sig-icon-btn" onClick={() => onMove(-1)} disabled={i === 0} aria-label={t('signature.moveUp', { item: label })} title={t('signature.moveUp', { item: label })}>
+        <IconChevronUp size={15} />
+      </button>
+      <button type="button" className="sig-icon-btn" onClick={() => onMove(1)} disabled={i === n - 1} aria-label={t('signature.moveDown', { item: label })} title={t('signature.moveDown', { item: label })}>
+        <IconChevronDown size={15} />
+      </button>
+      {onRemove && (
+        <button type="button" className="sig-icon-btn sig-icon-danger" onClick={onRemove} aria-label={t('signature.remove', { item: label })} title={t('signature.remove', { item: label })}>
+          <IconTrash size={15} />
+        </button>
+      )}
+    </div>
+  )
+}
+
+function SyncNote({ custom, onReset }: { custom: boolean; onReset: () => void }) {
+  const { t } = useTranslation()
+  if (!custom) return <p className="text-xs text-muted">{t('signature.synced')}</p>
+  return (
+    <button type="button" className="sig-link-btn" onClick={onReset}>
+      {t('signature.resync')}
+    </button>
+  )
+}
+
+function PhoneList({ list, onChange }: { list: SigPhone[]; onChange: (l: SigPhone[]) => void }) {
+  const { t } = useTranslation()
+  const set = (i: number, p: Partial<SigPhone>) => onChange(list.map((x, j) => (j === i ? { ...x, ...p } : x)))
+  return (
+    <div className="grid gap-2">
+      {list.map((p, i) => (
+        <div key={i} className="sig-row">
+          <div className="sig-row-fields sig-row-phone">
+            <Select aria-label={t('signature.phoneKind')} value={p.kind} onChange={(e) => set(i, { kind: e.target.value as PhoneKind })} options={PHONE_KINDS.map((k) => ({ value: k, label: t('signature.phoneKinds.' + k) }))} />
+            <Input aria-label={t('signature.entryLabel')} placeholder={t('signature.phoneKinds.' + p.kind)} value={p.label} maxLength={24} onChange={(e) => set(i, { label: e.target.value })} />
+            <Input aria-label={t('signature.phoneNumber')} className="sig-row-wide" inputMode="tel" placeholder="+33 6 12 34 56 78" value={p.value} maxLength={40} onChange={(e) => set(i, { value: e.target.value })} />
+          </div>
+          <RowActions i={i} n={list.length} label={p.value || t('signature.phoneKinds.' + p.kind)} onMove={(d) => onChange(move(list, i, d))} onRemove={() => onChange(list.filter((_, j) => j !== i))} />
+        </div>
+      ))}
+      {list.length < MAX_PHONES && (
+        <Button variant="ghost" size="sm" onClick={() => onChange([...list, { kind: 'office', label: '', value: '' }])}>
+          <IconPlus size={15} />
+          {t('signature.addPhone')}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function EntryList({ list, onChange, kind }: { list: SigEntry[]; onChange: (l: SigEntry[]) => void; kind: 'email' | 'website' }) {
+  const { t } = useTranslation()
+  const set = (i: number, p: Partial<SigEntry>) => onChange(list.map((x, j) => (j === i ? { ...x, ...p } : x)))
+  return (
+    <div className="grid gap-2">
+      {list.map((e, i) => (
+        <div key={i} className="sig-row">
+          <div className="sig-row-fields">
+            <Input aria-label={t('signature.entryLabel')} placeholder={t('signature.entryLabelPlaceholder')} value={e.label} maxLength={24} onChange={(ev) => set(i, { label: ev.target.value })} />
+            <Input
+              aria-label={t(kind === 'email' ? 'signature.field.emails' : 'signature.field.websites')}
+              className="sig-row-wide"
+              type={kind === 'email' ? 'email' : 'url'}
+              placeholder={kind === 'email' ? 'nom@entreprise.fr' : 'https://…'}
+              value={e.value}
+              maxLength={200}
+              onChange={(ev) => set(i, { value: ev.target.value })}
+            />
+          </div>
+          <RowActions i={i} n={list.length} label={e.value || t('signature.field.' + kind + 's')} onMove={(d) => onChange(move(list, i, d))} onRemove={() => onChange(list.filter((_, j) => j !== i))} />
+        </div>
+      ))}
+      {list.length < MAX_ENTRIES && (
+        <Button variant="ghost" size="sm" onClick={() => onChange([...list, { label: '', value: '' }])}>
+          <IconPlus size={15} />
+          {t(kind === 'email' ? 'signature.addEmail' : 'signature.addWebsite')}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function SocialList({ list, onChange }: { list: SigSocial[]; onChange: (l: SigSocial[]) => void }) {
+  const { t } = useTranslation()
+  if (list.length === 0) return <p className="text-xs text-muted">{t('signature.noSocials')}</p>
+  return (
+    <div className="grid gap-1.5">
+      {list.map((s, i) => (
+        <div key={s.name + i} className="sig-row sig-row-social">
+          <label className="sig-check">
+            <input type="checkbox" checked={s.on} onChange={(e) => onChange(list.map((x, j) => (j === i ? { ...x, on: e.target.checked } : x)))} />
+            <span className="truncate">{s.name}</span>
+          </label>
+          <RowActions i={i} n={list.length} label={s.name} onMove={(d) => onChange(move(list, i, d))} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function SignatureTab({ card }: { card: Card }) {
   const { t } = useTranslation()
   const toast = useToast()
   const errMsg = useErrorMessage()
-  const [o, setO] = useState<SigOptions>(() => load(card))
+  const [o, setO] = useState<SigOptions>(() => loadSig(card))
   const [dark, setDark] = useState(false)
   const [copied, setCopied] = useState<'' | 'rich' | 'html'>('')
   const [client, setClient] = useState<Client>('gmail')
   const up = (p: Partial<SigOptions>) => setO((x) => ({ ...x, ...p }))
-  const toggle = (f: Field, v: boolean) => setO((x) => ({ ...x, show: { ...x.show, [f]: v } }))
+  const toggle = (f: SigToggle, v: boolean) => setO((x) => ({ ...x, show: { ...x.show, [f]: v } }))
 
   useEffect(() => {
     localStorage.setItem('wc_sig_' + card.id, JSON.stringify(o))
   }, [o, card.id])
 
-  const params = useDebounced(toQuery({ ...o, card_label: o.card_label || t('signature.cardLabelDefault') }), 300)
-  const query = qs(params)
-  const src = `/api/cards/${card.id}/signature${query}`
+  const phones = o.phones ?? cardPhones(card)
+  const emails = o.emails ?? cardEmails(card)
+  const websites = o.websites ?? cardWebsites(card)
+  const socials = o.socials ?? cardSocials(card)
+  const centered = o.layout === 'centered'
+  const photoPositions: PhotoPos[] = centered ? ['top', 'none'] : o.layout === 'compact' ? ['left', 'right', 'none'] : ['left', 'right', 'top', 'none']
+  const logoPositions: LogoPos[] = centered ? ['top', 'bottom', 'none'] : o.layout === 'compact' ? ['left', 'right', 'bottom', 'none'] : ['left', 'right', 'top', 'bottom', 'none']
+
+  const config = useMemo(() => sigConfig(o, card, { phone: (k) => t('signature.phoneKinds.' + k), card: t('signature.cardLabelDefault') }), [o, card, t])
+  const cfg = useDebounced(encodeCfg(config), 300)
+  const src = `/api/cards/${card.id}/signature${qs({ cfg })}`
+
+  function pickLayout(layout: SigLayout) {
+    setO((x) => {
+      const next = { ...x, layout, logo_pos: x.logo_pos === 'none' ? x.logo_pos : LAYOUT_LOGO[layout] }
+      if (layout === 'centered' && x.photo_pos !== 'none') next.photo_pos = 'top'
+      if (layout !== 'centered' && x.photo_pos === 'top' && x.layout === 'centered') next.photo_pos = 'left'
+      return next
+    })
+  }
 
   async function fragment(): Promise<string> {
-    const r = await api.get<{ html: string }>(`/cards/${card.id}/signature${qs({ ...params, format: 'fragment' })}`)
+    const r = await api.get<{ html: string }>(`/cards/${card.id}/signature${qs({ cfg, format: 'fragment' })}`)
     return r.html
   }
 
@@ -224,13 +386,14 @@ export function SignatureTab({ card }: { card: Card }) {
   }
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[400px_minmax(0,1fr)]">
+    <div className="grid gap-6 xl:grid-cols-[420px_minmax(0,1fr)]">
       <Panel title={t('signature.options')}>
         <div className="grid gap-3">
           <Group title={t('signature.layout')} open>
             <div className="grid grid-cols-2 gap-2">
               {SIG_LAYOUTS.map((l) => (
-                <button key={l} type="button" className={cx('layout-choice', o.layout === l && 'layout-choice-active')} onClick={() => up({ layout: l })} aria-pressed={o.layout === l}>
+                <button key={l} type="button" className={cx('layout-choice sig-layout', o.layout === l && 'layout-choice-active')} onClick={() => pickLayout(l)} aria-pressed={o.layout === l}>
+                  <LayoutThumb layout={l} />
                   <span className="text-sm font-medium">{t('signature.layouts.' + l)}</span>
                   <span className="text-xs text-muted">{t('signature.layoutHints.' + l)}</span>
                 </button>
@@ -240,19 +403,51 @@ export function SignatureTab({ card }: { card: Card }) {
               <Segmented value={o.spacing} onChange={(v) => up({ spacing: v })} items={(['compact', 'normal', 'airy'] as const).map((id) => ({ id, label: t('signature.spacings.' + id) }))} />
             </Field>
           </Group>
+          <Group title={t('signature.photoLogo')}>
+            <Select label={t('signature.photoPos')} value={photoPositions.includes(o.photo_pos) ? o.photo_pos : photoPositions[0]} onChange={(e) => up({ photo_pos: e.target.value as PhotoPos })} options={photoPositions.map((p) => ({ value: p, label: t('signature.positions.' + p) }))} />
+            {o.photo_pos !== 'none' && (
+              <>
+                <Field label={t('signature.photoShape')}>
+                  <Segmented value={o.photo_shape} onChange={(v) => up({ photo_shape: v })} items={(['round', 'rounded', 'square'] as const).map((id) => ({ id, label: t('signature.shapes.' + id) }))} />
+                </Field>
+                <Range label={t('signature.photoSize', { value: o.photo_size })} value={o.photo_size} min={40} max={140} onChange={(v) => up({ photo_size: v })} />
+              </>
+            )}
+            <Select label={t('signature.logoPos')} value={logoPositions.includes(o.logo_pos) ? o.logo_pos : logoPositions[0]} onChange={(e) => up({ logo_pos: e.target.value as LogoPos })} options={logoPositions.map((p) => ({ value: p, label: t('signature.positions.' + p) }))} />
+            {o.logo_pos !== 'none' && (
+              <>
+                <Range label={t('signature.logoWidth', { value: o.logo_width })} value={o.logo_width} min={40} max={240} onChange={(v) => up({ logo_width: v })} />
+                <Field label={t('signature.logoTone')} hint={t('signature.logoToneHint')}>
+                  <Segmented value={o.logo_tone} onChange={(v) => up({ logo_tone: v })} items={(['auto', 'light', 'dark'] as const).map((id) => ({ id, label: t('signature.logoTones.' + id) }))} />
+                </Field>
+              </>
+            )}
+          </Group>
           <Group title={t('signature.fields')}>
             <div className="grid grid-cols-2 gap-x-4">
-              {FIELDS.map((f) => (
+              {SIG_TOGGLES.map((f) => (
                 <Toggle key={f} label={t('signature.field.' + f)} checked={o.show[f]} onChange={(v) => toggle(f, v)} />
               ))}
             </div>
           </Group>
-          <Group title={t('signature.photoLogo')}>
-            <Field label={t('signature.photoShape')}>
-              <Segmented value={o.photo_shape} onChange={(v) => up({ photo_shape: v })} items={(['round', 'rounded', 'square'] as const).map((id) => ({ id, label: t('signature.shapes.' + id) }))} />
+          <Group title={t('signature.phones')}>
+            <SyncNote custom={o.phones !== null} onReset={() => up({ phones: null })} />
+            <PhoneList list={phones} onChange={(l) => up({ phones: l })} />
+          </Group>
+          <Group title={t('signature.emailsWebsites')}>
+            <SyncNote custom={o.emails !== null || o.websites !== null} onReset={() => up({ emails: null, websites: null })} />
+            <Field label={t('signature.field.emails')}>
+              <EntryList kind="email" list={emails} onChange={(l) => up({ emails: l })} />
             </Field>
-            <Range label={t('signature.photoSize', { value: o.photo_size })} value={o.photo_size} min={40} max={140} onChange={(v) => up({ photo_size: v })} />
-            <Range label={t('signature.logoWidth', { value: o.logo_width })} value={o.logo_width} min={40} max={220} onChange={(v) => up({ logo_width: v })} />
+            <Field label={t('signature.field.websites')}>
+              <EntryList kind="website" list={websites} onChange={(l) => up({ websites: l })} />
+            </Field>
+            <Textarea label={t('signature.field.address')} hint={t('signature.addressHint')} rows={2} maxLength={200} value={o.address} onChange={(e) => up({ address: e.target.value })} />
+          </Group>
+          <Group title={t('signature.socials')}>
+            {o.socials !== null && <SyncNote custom onReset={() => up({ socials: null })} />}
+            <SocialList list={socials} onChange={(l) => up({ socials: l })} />
+            <Range label={t('signature.socialSize', { value: o.social_size })} value={o.social_size} min={16} max={32} onChange={(v) => up({ social_size: v })} />
           </Group>
           <Group title={t('signature.typography')}>
             <Select label={t('signature.font')} value={o.font} onChange={(e) => up({ font: e.target.value as SigOptions['font'] })} options={SIG_FONTS.map((f) => ({ value: f, label: t('signature.fonts.' + f) }))} />
@@ -261,34 +456,35 @@ export function SignatureTab({ card }: { card: Card }) {
           </Group>
           <Group title={t('signature.colors')}>
             <div className="grid gap-4 sm:grid-cols-2">
-              <ColorField label={t('signature.accent')} value={o.color} onChange={(v) => up({ color: v })} />
+              <ColorField label={t('signature.accent')} value={o.accent} onChange={(v) => up({ accent: v })} />
               <ColorField label={t('signature.text')} value={o.text} onChange={(v) => up({ text: v })} />
-              <ColorField label={t('signature.link')} value={o.link} onChange={(v) => up({ link: v })} />
               <ColorField label={t('signature.dividerColor')} value={o.divider_color} onChange={(v) => up({ divider_color: v })} />
             </div>
-            <Button variant="ghost" size="sm" onClick={() => up({ color: card.color1, link: card.accent_color || card.color1, divider_color: card.color2 || card.color1, text: '#1f2937' })}>
+            <Button variant="ghost" size="sm" onClick={() => up({ accent: card.accent_color || card.color1, text: '#1f2937', divider_color: '#d6dae1' })}>
               {t('signature.fromCard')}
             </Button>
+            <Field label={t('signature.iconStyle')}>
+              <Segmented value={o.icon_style} onChange={(v) => up({ icon_style: v })} items={(['outline', 'filled', 'none'] as const).map((id) => ({ id, label: t('signature.iconStyles.' + id) }))} />
+            </Field>
+            <Select label={t('signature.divider')} value={o.divider} onChange={(e) => up({ divider: e.target.value as SigOptions['divider'] })} options={(['solid', 'dashed', 'dotted', 'none'] as const).map((d) => ({ value: d, label: t('signature.dividers.' + d) }))} />
             <Toggle label={t('signature.background')} hint={t('signature.backgroundHint')} checked={o.background !== ''} onChange={(v) => up({ background: v ? card.color1 : '' })} />
             {o.background !== '' && <ColorField label={t('signature.backgroundColor')} value={o.background} onChange={(v) => up({ background: v })} />}
-            <Select label={t('signature.divider')} value={o.divider} onChange={(e) => up({ divider: e.target.value as SigOptions['divider'] })} options={(['solid', 'dashed', 'dotted', 'double', 'none'] as const).map((d) => ({ value: d, label: t('signature.dividers.' + d) }))} />
-          </Group>
-          <Group title={t('signature.socials')}>
-            <Field label={t('signature.socialStyle')}>
-              <Segmented value={o.social_style} onChange={(v) => up({ social_style: v })} items={(['color', 'mono', 'outline', 'text'] as const).map((id) => ({ id, label: t('signature.socialStyles.' + id) }))} />
-            </Field>
-            <Range label={t('signature.socialSize', { value: o.social_size })} value={o.social_size} min={16} max={36} onChange={(v) => up({ social_size: v })} />
           </Group>
           <Group title={t('signature.ctaGroup')}>
             <Input label={t('signature.ctaLabel')} placeholder={t('signature.cardLabelDefault')} value={o.card_label} maxLength={60} onChange={(e) => up({ card_label: e.target.value })} />
-            <Input label={t('signature.ctaText')} placeholder={t('signature.ctaTextPlaceholder')} value={o.cta_text} maxLength={60} onChange={(e) => up({ cta_text: e.target.value })} />
-            <Input label={t('signature.ctaUrl')} placeholder="https://…" value={o.cta_url} maxLength={500} onChange={(e) => up({ cta_url: e.target.value })} />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input label={t('signature.bookingLabel')} placeholder={t('signature.bookingPlaceholder')} value={o.booking_label} maxLength={40} onChange={(e) => up({ booking_label: e.target.value })} />
+              <Input label={t('signature.bookingUrl')} placeholder="https://…" type="url" value={o.booking_url} maxLength={500} onChange={(e) => up({ booking_url: e.target.value })} />
+            </div>
+            <Input label={t('signature.ctaText')} hint={t('signature.ctaHint')} placeholder={t('signature.ctaTextPlaceholder')} value={o.cta_text} maxLength={80} onChange={(e) => up({ cta_text: e.target.value })} />
+            <Input label={t('signature.ctaUrl')} placeholder="https://…" type="url" value={o.cta_url} maxLength={500} onChange={(e) => up({ cta_url: e.target.value })} />
             <Toggle label={t('signature.bannerImage')} hint={card.assets.banner ? t('signature.bannerHint') : t('signature.noBanner')} checked={o.banner} onChange={(v) => up({ banner: v })} disabled={!card.assets.banner} />
+            <Toggle label={t('signature.field.qr')} hint={t('signature.qrHint')} checked={o.show.qr} onChange={(v) => toggle('qr', v)} />
           </Group>
           <Group title={t('signature.disclaimer')}>
             <Textarea aria-label={t('signature.disclaimer')} hint={t('signature.disclaimerHint')} rows={3} maxLength={800} value={o.disclaimer} onChange={(e) => up({ disclaimer: e.target.value })} />
           </Group>
-          <Button variant="ghost" size="sm" onClick={() => setO(defaults(card))}>
+          <Button variant="ghost" size="sm" onClick={() => setO(sigDefaults(card))}>
             {t('signature.reset')}
           </Button>
         </div>
@@ -308,7 +504,7 @@ export function SignatureTab({ card }: { card: Card }) {
           }
         >
           <div className={cx('signature-frame', dark && 'signature-frame-dark')}>
-            <AutoFrame key={src + dark} src={`${src}${dark ? (query ? '&' : '?') + 'dark=1' : ''}`} title={t('signature.preview')} />
+            <AutoFrame key={src + dark} src={`${src}${dark ? '&dark=1' : ''}`} title={t('signature.preview')} />
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button onClick={copyRich}>
@@ -319,7 +515,7 @@ export function SignatureTab({ card }: { card: Card }) {
               {copied === 'html' ? <IconCheck size={16} /> : <IconCode size={16} />}
               {t('signature.copyHtml')}
             </Button>
-            <AButton variant="ghost" size="md" href={`${src}${query ? '&' : '?'}download=1`}>
+            <AButton variant="ghost" size="md" href={`${src}&download=1`}>
               <IconDownload size={16} />
               .html
             </AButton>

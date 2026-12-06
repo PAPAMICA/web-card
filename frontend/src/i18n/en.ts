@@ -661,7 +661,6 @@ const enBase = {
   },
   signature: {
     options: 'Customization',
-    layouts: { classic: 'Classic', horizontal: 'Horizontal', compact: 'Compact', banner: 'Banner' },
     accent: 'Accent color',
     text: 'Text color',
     font: 'Font',
@@ -720,7 +719,6 @@ const enBase = {
     options: 'Video call background',
     hint: 'A background in your colors for Teams, Zoom or Meet, with a QR code to your card.',
     style: 'Style',
-    styles: { gradient: 'Gradient', brand: 'Solid color', dark: 'Dark', light: 'Light' },
     position: 'Text position',
     left: 'Left',
     right: 'Right',
