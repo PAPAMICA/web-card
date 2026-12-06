@@ -41,7 +41,7 @@ describe('CSP-safe sources', () => {
   })
 
   it('does not inject raw HTML', () => {
-    const offenders = sources.filter((f) => readFileSync(f, 'utf8').includes('dangerouslySetInnerHTML')).map((f) => relative(root, f))
+    const offenders = sources.filter((f) => /dangerouslySetInnerHTML|\.innerHTML\s*=|\.outerHTML\s*=|insertAdjacentHTML/.test(readFileSync(f, 'utf8'))).map((f) => relative(root, f))
     expect(offenders).toEqual([])
   })
 })

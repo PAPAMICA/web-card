@@ -47,23 +47,23 @@ export function SignatureTab({ card }: { card: Card }) {
   async function copyRich() {
     try {
       const html = await fragment()
+      // DOMParser builds an inert document: nothing is rendered or executed.
+      const plain = (new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '').trim()
       if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
-        const plain = new DOMParser().parseFromString(html, 'text/html').body.innerText
         await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([plain], { type: 'text/plain' }) })])
       } else {
-        const holder = document.createElement('div')
-        holder.className = 'sr-only'
-        holder.contentEditable = 'true'
-        holder.innerHTML = html
-        document.body.appendChild(holder)
-        const range = document.createRange()
-        range.selectNodeContents(holder)
-        const sel = window.getSelection()
-        sel?.removeAllRanges()
-        sel?.addRange(range)
-        document.execCommand('copy')
-        sel?.removeAllRanges()
-        holder.remove()
+        // Older browsers: fill the clipboard from a copy event instead of injecting the HTML into the page.
+        const onCopy = (e: ClipboardEvent) => {
+          e.clipboardData?.setData('text/html', html)
+          e.clipboardData?.setData('text/plain', plain)
+          e.preventDefault()
+        }
+        document.addEventListener('copy', onCopy)
+        try {
+          if (!document.execCommand('copy')) throw new Error(t('errors.internal'))
+        } finally {
+          document.removeEventListener('copy', onCopy)
+        }
       }
       flash('rich')
       toast(t('signature.copiedRich'))
