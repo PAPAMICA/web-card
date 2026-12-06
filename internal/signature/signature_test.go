@@ -57,7 +57,7 @@ func TestSixLayoutsRender(t *testing.T) {
 		if strings.Contains(out, "<script>") || strings.Contains(out, "javascript:") {
 			t.Fatalf("%s: unsafe output", l)
 		}
-		if !strings.HasPrefix(out, "<table") || strings.Contains(out, "<div") {
+		if !strings.Contains(out, `<table role="presentation" class="wc-sig-bg"`) || strings.Contains(out, "<div") {
 			t.Fatalf("%s: signature must be table based", l)
 		}
 		for _, want := range []string{`href="tel:+33612345678"`, `href="tel:+33450000000"`, `href="mailto:ada@example.com"`, `href="https://web-card.fr/abc?src=email"`, "#ff0000",
