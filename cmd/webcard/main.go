@@ -52,6 +52,14 @@ func runImportLegacy(args []string) {
 	}
 	defer pool.Close()
 
+	files, err := db.LoadMigrationsFromDir(cfg.MigrationsDir)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := db.Migrate(ctx, pool, files); err != nil {
+		log.Fatal(err)
+	}
+
 	st := store.New(pool)
 	rep, err := importlegacy.Run(ctx, st, importlegacy.Options{
 		Dir: *dir, UploadDir: cfg.UploadDir, OrgName: *orgName,
