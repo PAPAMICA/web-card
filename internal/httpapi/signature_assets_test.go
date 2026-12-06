@@ -37,6 +37,13 @@ func TestSignatureAssetURLsAbsoluteHTTPS(t *testing.T) {
 
 	pub := e.do("GET", "/"+card.PublicID+"/signature?qr=1", nil)
 	expect(t, pub, 200, "public signature page")
+	if pub.Header().Get("X-Frame-Options") != "SAMEORIGIN" {
+		t.Fatalf("public signature X-Frame-Options: %q", pub.Header().Get("X-Frame-Options"))
+	}
+	csp := pub.Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "frame-ancestors 'self'") {
+		t.Fatalf("public signature CSP lacks frame-ancestors: %q", csp)
+	}
 	if !strings.Contains(pub.Body.String(), "<div id=\"signature\"") {
 		t.Fatal("public page must expose selectable signature block")
 	}

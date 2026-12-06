@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 
 	"github.com/PAPAMICA/web-card/internal/carddata"
 	cmw "github.com/PAPAMICA/web-card/internal/middleware"
@@ -427,7 +428,9 @@ func (s *Server) handlePublicSignaturePage(w http.ResponseWriter, r *http.Reques
 		badRequest(w, err.Error())
 		return
 	}
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src https:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
+	// Overwrite the default DENY policy so the app shell can embed this page for manual copy.
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src https: http:; style-src 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
+	w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "private, no-store")
 	_, _ = w.Write([]byte(signature.CopyPage(frag, signatureCopyHint(langOf(r)))))
@@ -483,14 +486,34 @@ func (s *Server) handlePublicSigRaster(w http.ResponseWriter, r *http.Request, c
 	}
 }
 
+func parseBrandAssetURL(brandURL string) (orgID, file string, ok bool) {
+	brandURL = strings.TrimSpace(brandURL)
+	if brandURL == "" || strings.Contains(brandURL, "..") {
+		return "", "", false
+	}
+	parts := strings.Split(strings.Trim(strings.SplitN(brandURL, "?", 2)[0], "/"), "/")
+	if len(parts) != 3 || parts[0] != "brand" {
+		return "", "", false
+	}
+	orgID, file = parts[1], parts[2]
+	if orgID == "" || file == "" || orgID != path.Base(orgID) || file != path.Base(file) {
+		return "", "", false
+	}
+	if strings.ContainsAny(orgID, `/\`) || strings.ContainsAny(file, `/\`) {
+		return "", "", false
+	}
+	if _, err := uuid.Parse(orgID); err != nil {
+		return "", "", false
+	}
+	return orgID, file, true
+}
+
 func (s *Server) serveBrandFileFromURL(w http.ResponseWriter, r *http.Request, brandURL string) {
-	file := path.Base(strings.SplitN(brandURL, "?", 2)[0])
-	parts := strings.Split(strings.Trim(strings.TrimSpace(brandURL), "/"), "/")
-	if len(parts) < 3 || parts[0] != "brand" {
+	orgID, file, ok := parseBrandAssetURL(brandURL)
+	if !ok {
 		s.handleNotFound(w, r)
 		return
 	}
-	orgID := parts[1]
 	full := filepath.Join(s.cfg.UploadDir, "brand", orgID, file)
 	st, err := os.Stat(full)
 	if err != nil || !st.Mode().IsRegular() {
