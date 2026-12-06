@@ -10,7 +10,7 @@ func isSPARoute(path string) bool {
 	case "/qr", "/signatures", "/contact":
 		return true
 	}
-	if strings.HasPrefix(path, "/app") {
+	if strings.HasPrefix(path, "/app") || strings.HasPrefix(path, "/card/") {
 		return true
 	}
 	return false

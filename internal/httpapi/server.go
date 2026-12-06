@@ -27,11 +27,12 @@ import (
 )
 
 type Server struct {
-	cfg       config.Config
-	store     *store.Store
-	mailer    auth.Mailer
-	staticFS  fs.FS
-	secureOK  bool
+	cfg        config.Config
+	store      *store.Store
+	mailer     auth.Mailer
+	staticFS   fs.FS
+	secureOK   bool
+	webhookSem chan struct{}
 }
 
 func New(cfg config.Config, st *store.Store, staticFS fs.FS) *Server {
@@ -42,8 +43,9 @@ func New(cfg config.Config, st *store.Store, staticFS fs.FS) *Server {
 			Host: cfg.SMTPHost, Port: cfg.SMTPPort, User: cfg.SMTPUser,
 			Password: cfg.SMTPPass, From: cfg.SMTPFrom, FromName: cfg.SMTPFromName,
 		},
-		staticFS: staticFS,
-		secureOK: strings.HasPrefix(cfg.PublicBaseURL, "https://"),
+		staticFS:   staticFS,
+		secureOK:   strings.HasPrefix(cfg.PublicBaseURL, "https://"),
+		webhookSem: make(chan struct{}, 32),
 	}
 }
 
@@ -90,6 +92,7 @@ func (s *Server) Router() http.Handler {
 		api.With(s.requireAuth, s.requireSuperAdmin).Post("/admin/invitations", s.handleAdminInvite)
 		api.With(s.requireAuth, s.requireSuperAdmin).Get("/admin/cards", s.handleAdminCards)
 		s.patchWalletHandlers(api)
+		s.patchPhase2Handlers(api, r)
 	})
 
 	// Legacy demo at /legacy/
@@ -109,8 +112,15 @@ func (s *Server) Router() http.Handler {
 		cr.Get(pub+"/wallet.pkpass", s.handlePublicApplePass)
 		cr.Get(pub+"/wallet/google", s.handlePublicGoogleWallet)
 		cr.Get(pub+"/assets/*", s.handlePublicAssets)
+		cr.Get(pub+"/embed", s.handlePublicEmbedHTMLByUUID)
 		cr.Get(pub, s.handlePublicCardRedirect)
 		cr.Get(pub+"/*", s.handlePublicCardRedirect)
+	})
+
+	r.Group(func(cr chi.Router) {
+		cr.Use(s.slugGate)
+		cr.Get("/card/{slug}/json_data.js", s.handlePublicJSONBySlug)
+		cr.Get("/card/{slug}/embed", s.handlePublicEmbedHTML)
 	})
 
 	s.mountFrontendSPAFallback(r)
@@ -238,7 +248,7 @@ func (s *Server) handleCreateCard(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "quota de fiches atteint pour le plan " + quota.Plan.Name})
 		return
 	}
-	card, err := s.store.CreateCard(r.Context(), orgID, uuid.New().String(), models.ThemeLegacy, "#0288d1", "#64b5f6", raw)
+	card, err := s.store.CreateCard(r.Context(), orgID, uuid.New().String(), models.ThemeLegacy, "#0288d1", "#64b5f6", raw, &u.ID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "création échouée"})
 		return
@@ -268,13 +278,16 @@ func (s *Server) handleUpdateCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Theme     models.CardTheme `json:"theme"`
-		ColorMode string           `json:"color_mode"`
-		Color1    string           `json:"color1"`
-		Color2    string           `json:"color2"`
-		Data      json.RawMessage  `json:"data"`
-		Wallet    json.RawMessage  `json:"wallet"`
-		Slug      *string          `json:"slug"`
+		Theme      models.CardTheme  `json:"theme"`
+		ColorMode  string            `json:"color_mode"`
+		Color1     string            `json:"color1"`
+		Color2     string            `json:"color2"`
+		Data       json.RawMessage   `json:"data"`
+		Wallet     json.RawMessage   `json:"wallet"`
+		Slug       *string           `json:"slug"`
+		Profile    models.CardProfile `json:"profile"`
+		FontFamily string            `json:"font_family"`
+		VideoURL   *string           `json:"video_url"`
 	}
 	b, _ := json.Marshal(raw)
 	_ = json.Unmarshal(b, &body)
@@ -313,7 +326,16 @@ func (s *Server) handleUpdateCard(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	if err := s.store.UpdateCard(r.Context(), cardID, body.Theme, body.ColorMode, body.Color1, body.Color2, body.Data, body.Wallet, body.Slug); err != nil {
+	if body.Profile == "" {
+		body.Profile = card.Profile
+	}
+	if body.FontFamily == "" {
+		body.FontFamily = card.FontFamily
+	}
+	if body.VideoURL == nil {
+		body.VideoURL = card.VideoURL
+	}
+	if err := s.store.UpdateCard(r.Context(), cardID, body.Theme, body.ColorMode, body.Color1, body.Color2, body.Data, body.Wallet, body.Slug, body.Profile, body.FontFamily, body.VideoURL); err != nil {
 		if errors.Is(err, store.ErrSlugDuplicate) {
 			writeJSON(w, http.StatusConflict, map[string]string{"error": "slug déjà utilisé"})
 			return
@@ -505,6 +527,7 @@ func (s *Server) handlePublicVCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = s.store.IncCardDownload(r.Context(), card.PublicID)
+	s.trackEvent(r, card, "vcard.download", nil)
 	if card.VcardPristine && card.OriginalVcard != nil && *card.OriginalVcard != "" {
 		if b, err := os.ReadFile(*card.OriginalVcard); err == nil {
 			w.Header().Set("Content-Type", "text/vcard; charset=utf-8")
@@ -531,16 +554,7 @@ func (s *Server) handlePublicJSONData(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	var data map[string]interface{}
-	_ = json.Unmarshal(card.Data, &data)
-	data["color1"] = card.Color1
-	data["color2"] = card.Color2
-	data["theme"] = card.Theme
-	data["color_mode"] = card.ColorMode
-	data["url"] = fmt.Sprintf("%s/%s/", s.cfg.PublicBaseURL, card.PublicID)
-	enrichPublicAssets(card, data)
-	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
-	_, _ = fmt.Fprintf(w, "json_data = %s;", mustJSON(data))
+	s.writePublicJSON(w, r, card)
 }
 
 func (s *Server) handlePublicAssets(w http.ResponseWriter, r *http.Request) {
@@ -568,6 +582,7 @@ func (s *Server) handlePublicCardRedirect(w http.ResponseWriter, r *http.Request
 		return
 	}
 	_ = s.store.IncCardView(r.Context(), card.PublicID)
+	cmw.ApplyEmbeddablePublicCardHeaders(w, s.cfg.FrameAncestorsEmbed)
 	s.serveIndexHTML(w, r)
 }
 

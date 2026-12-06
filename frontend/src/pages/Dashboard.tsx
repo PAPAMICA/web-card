@@ -41,6 +41,8 @@ export function Dashboard() {
         <nav className="flex gap-3 text-sm">
           <Link to="/qr">QR</Link>
           <Link to="/signatures">Signatures</Link>
+          <Link to="/app/org">Organisation</Link>
+          <Link to="/app/nfc">NFC</Link>
           {user.is_super_admin && <Link to="/app/admin">Admin</Link>}
         </nav>
       </header>

@@ -37,7 +37,7 @@ func TestStoreCards(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw := []byte(`{"firstname":"Test"}`)
-	card, err := st.CreateCard(ctx, org.ID, uuid.New().String(), models.ThemeLegacy, "#000", "#111", raw)
+	card, err := st.CreateCard(ctx, org.ID, uuid.New().String(), models.ThemeLegacy, "#000", "#111", raw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,25 +14,27 @@ import (
 
 const cardSelectCols = `id, organization_id, public_id, slug, theme, color_mode, color1, color2, data, wallet,
 	avatar_path, welcome_path, view_count, download_count, created_at, updated_at,
-	original_vcard_path, vcard_pristine`
+	original_vcard_path, vcard_pristine,
+	profile, owner_user_id, font_family, video_url`
 
 func scanCard(row pgx.Row) (models.ContactCard, error) {
 	var c models.ContactCard
 	err := row.Scan(&c.ID, &c.OrganizationID, &c.PublicID, &c.Slug, &c.Theme, &c.ColorMode, &c.Color1, &c.Color2, &c.Data,
 		&c.Wallet, &c.AvatarPath, &c.WelcomePath, &c.ViewCount, &c.DownloadCount, &c.CreatedAt, &c.UpdatedAt,
-		&c.OriginalVcard, &c.VcardPristine)
+		&c.OriginalVcard, &c.VcardPristine,
+		&c.Profile, &c.OwnerUserID, &c.FontFamily, &c.VideoURL)
 	return c, err
 }
 
 var ErrSlugDuplicate = errors.New("slug déjà utilisé")
 
-func (s *Store) CreateCard(ctx context.Context, orgID uuid.UUID, publicID string, theme models.CardTheme, color1, color2 string, data json.RawMessage) (*models.ContactCard, error) {
+func (s *Store) CreateCard(ctx context.Context, orgID uuid.UUID, publicID string, theme models.CardTheme, color1, color2 string, data json.RawMessage, ownerID *uuid.UUID) (*models.ContactCard, error) {
 	wallet, _ := json.Marshal(models.DefaultWalletPassStyle(color1, color2))
 	row := s.pool.QueryRow(ctx, `
-		INSERT INTO contact_cards (organization_id, public_id, theme, color1, color2, data, wallet)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		INSERT INTO contact_cards (organization_id, public_id, theme, color1, color2, data, wallet, owner_user_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		RETURNING `+cardSelectCols,
-		orgID, publicID, theme, color1, color2, data, wallet)
+		orgID, publicID, theme, color1, color2, data, wallet, ownerID)
 	c, err := scanCard(row)
 	return &c, err
 }
@@ -79,7 +81,8 @@ func scanCards(rows pgx.Rows) ([]models.ContactCard, error) {
 		var c models.ContactCard
 		if err := rows.Scan(&c.ID, &c.OrganizationID, &c.PublicID, &c.Slug, &c.Theme, &c.ColorMode, &c.Color1, &c.Color2, &c.Data,
 			&c.Wallet, &c.AvatarPath, &c.WelcomePath, &c.ViewCount, &c.DownloadCount, &c.CreatedAt, &c.UpdatedAt,
-			&c.OriginalVcard, &c.VcardPristine); err != nil {
+			&c.OriginalVcard, &c.VcardPristine,
+			&c.Profile, &c.OwnerUserID, &c.FontFamily, &c.VideoURL); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -87,12 +90,18 @@ func scanCards(rows pgx.Rows) ([]models.ContactCard, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) UpdateCard(ctx context.Context, cardID uuid.UUID, theme models.CardTheme, colorMode, color1, color2 string, data, wallet json.RawMessage, slug *string) error {
+func (s *Store) UpdateCard(ctx context.Context, cardID uuid.UUID, theme models.CardTheme, colorMode, color1, color2 string, data, wallet json.RawMessage, slug *string, profile models.CardProfile, font string, video *string) error {
+	if profile == "" {
+		profile = models.ProfileProfessional
+	}
+	if font == "" {
+		font = "system"
+	}
 	ct, err := s.pool.Exec(ctx, `
 		UPDATE contact_cards SET
 			theme = $2, color_mode = $3, color1 = $4, color2 = $5, data = $6, wallet = $7, slug = $8,
-			vcard_pristine = false, updated_at = now()
-		WHERE id = $1`, cardID, theme, colorMode, color1, color2, data, wallet, slug)
+			profile = $9, font_family = $10, video_url = $11, vcard_pristine = false, updated_at = now()
+		WHERE id = $1`, cardID, theme, colorMode, color1, color2, data, wallet, slug, profile, font, video)
 	if err != nil {
 		if isUniqueSlug(err) {
 			return ErrSlugDuplicate

@@ -29,6 +29,7 @@ func (s *Server) handlePublicApplePass(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "génération pass échouée"})
 		return
 	}
+	s.trackEvent(r, card, "wallet.apple", nil)
 	w.Header().Set("Content-Type", "application/vnd.apple.pkpass")
 	w.Header().Set("Content-Disposition", `attachment; filename="webcard.pkpass"`)
 	_, _ = w.Write(pkpass)
@@ -45,6 +46,7 @@ func (s *Server) handlePublicGoogleWallet(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "lien Google Wallet échoué"})
 		return
 	}
+	s.trackEvent(r, card, "wallet.google", nil)
 	writeJSON(w, http.StatusOK, map[string]string{"url": url})
 }
 
@@ -83,10 +85,6 @@ func (s *Server) buildGoogleSaveURL(card *models.ContactCard) (string, error) {
 		WebCardURL: s.cardPublicURL(card),
 		LogoURL:    logoURL,
 	})
-}
-
-func (s *Server) cardPublicURL(card *models.ContactCard) string {
-	return s.cfg.PublicBaseURL + "/" + card.PublicID + "/"
 }
 
 func loadLogoBytes(s *Server, card *models.ContactCard) ([]byte, error) {

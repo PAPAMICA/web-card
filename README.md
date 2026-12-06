@@ -93,6 +93,8 @@ cd frontend && npm test -- --run
 ```bash
 cp .env.example .env
 # Renseigner POSTGRES_PASSWORD et SESSION_SECRET (openssl rand -hex 32)
+mkdir -p deploy/legacy-static
+# Y placer proxy.pac et sign.html (voir legacy-static/README.md) avant le premier up
 docker compose --env-file .env up --build
 ```
 
@@ -138,6 +140,24 @@ Lien « Enregistrer » : `GET /api` → `/<uuid>/wallet/google` renvoie `{ "url"
 ### Personnalisation
 
 Dans l’éditeur de fiche : thème du pass (classique, moderne, minimal, sombre) et couleurs fond / texte / labels, avec aperçu.
+
+## Phase 2 — parité HiHello (sans paiement)
+
+Migration `004_phase2_hihello.sql` : analytics, leads, carnet org, webhooks, marque org, bannières, métadonnées fiche (profil perso/pro, slug, police, vidéo).
+
+| Besoin | Où |
+|--------|-----|
+| Lien personnalisé | Slug dans l’éditeur → `/card/{slug}` |
+| Partage email / SMS / WhatsApp / widget | Panneau **Partage** dans l’éditeur (`GET /api/cards/{id}/share`) |
+| NFC | `/app/nfc` |
+| Leads RGPD | Formulaire sur la carte publique → `POST /api/public/cards/{uuid}/leads` |
+| Carnet + export | `/app/org` → export CSV |
+| Webhook signé | `PUT /api/orgs/{id}/webhook` — en-tête `X-WebCard-Signature: sha256=…` (HMAC-SHA256 du corps) |
+| Analytics org | `/app/org` (30 derniers jours) |
+| Marque + import CSV + annuaire | `/app/org` |
+| Fond virtuel Zoom/Teams | Lien **Fond virtuel** dans l’éditeur ou `GET /api/cards/{id}/virtual-background.png?theme=brand&qr=1` |
+
+Voir `ROADMAP.md` pour le tableau de parité HiHello et la section **F** (hors code).
 
 ## Sécurité
 
