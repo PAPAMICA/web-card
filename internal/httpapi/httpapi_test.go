@@ -797,7 +797,7 @@ func TestLegacyConvertPreviewRevertAndAdminAuth(t *testing.T) {
 	for _, p := range []string{path + "/convert-preview", path + "/convert", path + "/revert"} {
 		expect(t, e.do("POST", p, nil), 401, "anonymous "+p)
 	}
-	expect(t, e.do("PATCH", path, map[string]interface{}{"organization_id": importOrg.ID.String()}, nil), 401, "anonymous assign")
+	expect(t, e.do("PATCH", path, map[string]interface{}{"organization_id": importOrg.ID.String()}), 401, "anonymous assign")
 	expect(t, e.do("POST", path+"/convert-preview", nil, withCookie(ownerC)), 403, "owner preview")
 	expect(t, e.do("POST", path+"/convert", nil, withCookie(ownerC)), 403, "owner convert")
 	expect(t, e.do("PATCH", path, map[string]interface{}{"organization_id": importOrg.ID.String()}, withCookie(ownerC)), 403, "owner assign")
