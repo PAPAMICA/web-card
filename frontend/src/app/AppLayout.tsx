@@ -122,27 +122,29 @@ export default function AppLayout({ admin }: { admin?: boolean }) {
       </nav>
       <div className="mt-auto border-t border-line p-3">
         <div className="flex items-center gap-3 px-1 py-2">
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700">{(user.display_name || user.email).charAt(0).toUpperCase()}</span>
+          <span className="avatar-chip grid size-9 shrink-0 place-items-center rounded-full text-sm font-semibold">{(user.display_name || user.email).charAt(0).toUpperCase()}</span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{user.display_name || user.email}</p>
             {user.display_name && <p className="truncate text-xs text-muted">{user.email}</p>}
           </div>
         </div>
-        <div className="mt-1 flex items-center gap-1">
-          {(['fr', 'en'] as Lang[]).map((l) => (
-            <button
-              key={l}
-              type="button"
-              className={cx('btn btn-sm', i18n.language === l ? 'btn-subtle' : 'btn-ghost')}
-              onClick={() => {
-                setLang(l)
-                void api.put('/me', { display_name: user.display_name, locale: l }).catch(() => {})
-              }}
-            >
-              {l.toUpperCase()}
-            </button>
-          ))}
-          <button type="button" className="btn btn-ghost btn-sm ml-auto" onClick={() => void logout()}>
+        <div className="mt-2 grid gap-2">
+          <div className="flex flex-wrap items-center gap-1">
+            {(['fr', 'en'] as Lang[]).map((l) => (
+              <button
+                key={l}
+                type="button"
+                className={cx('btn btn-sm', i18n.language === l ? 'btn-subtle' : 'btn-ghost')}
+                onClick={() => {
+                  setLang(l)
+                  void api.put('/me', { display_name: user.display_name, locale: l }).catch(() => {})
+                }}
+              >
+                {l.toUpperCase()}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="btn btn-ghost btn-sm w-full justify-start" onClick={() => void logout()}>
             <IconLogout size={16} />
             {t('app.logout')}
           </button>
@@ -153,8 +155,8 @@ export default function AppLayout({ admin }: { admin?: boolean }) {
 
   return (
     <div className="min-h-screen bg-canvas">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-line bg-white lg:block">{sidebar}</aside>
-      <div className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-white px-4 lg:hidden">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-line bg-surface lg:block">{sidebar}</aside>
+      <div className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-surface px-4 lg:hidden">
         <Link to={admin ? '/admin' : '/app'} className="flex items-center gap-2">
           <Logo size={24} />
           <span className="font-display font-semibold">WebCard</span>
@@ -166,7 +168,7 @@ export default function AppLayout({ admin }: { admin?: boolean }) {
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-ink/40" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-72 bg-white shadow-xl">
+          <aside className="absolute inset-y-0 left-0 w-72 bg-surface shadow-xl">
             <button type="button" className="icon-btn absolute right-2 top-3" onClick={() => setOpen(false)} aria-label={t('common.close')}>
               <IconX />
             </button>

@@ -1,4 +1,5 @@
-import { lazy, Suspense, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
+import { bindUiThemeSystemListener } from './lib/uiTheme'
 import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider } from 'react-router-dom'
 import { ConfirmProvider, Loading, ToastProvider } from './components/ui'
 import { AuthProvider, useAuth } from './lib/auth'
@@ -69,6 +70,7 @@ function siteRoutes(prefix: string) {
 }
 
 function Root() {
+  useEffect(() => bindUiThemeSystemListener(), [])
   return (
     <ToastProvider>
       <ConfirmProvider>

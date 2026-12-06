@@ -15,7 +15,7 @@ export default function Faq() {
     <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6">
       <h1 className="font-display text-4xl font-semibold tracking-tight">{t('site.faq.title')}</h1>
       <p className="mt-4 text-lg text-muted">{t('site.faq.subtitle')}</p>
-      <div className="mt-10 divide-y divide-line rounded-2xl border border-line bg-white">
+      <div className="mt-10 divide-y divide-line rounded-2xl border border-line bg-surface">
         {FAQ_KEYS.map((k) => (
           <details key={k} className="group px-5 py-4">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium">

@@ -40,8 +40,8 @@ export function SiteLayout() {
   const company = site?.legal.company || 'Genevois Informatique'
 
   return (
-    <div className="flex min-h-screen flex-col bg-white">
-      <header className="sticky top-0 z-40 border-b border-line/70 bg-white/85 backdrop-blur">
+    <div className="site-shell flex min-h-screen flex-col">
+      <header className="site-header sticky top-0 z-40 border-b border-line/70 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link to={sp('/')} className="flex items-center gap-2.5" aria-label="WebCard">
             <Logo />
@@ -79,7 +79,7 @@ export function SiteLayout() {
           </button>
         </div>
         {open && (
-          <div className="border-t border-line bg-white px-4 py-3 md:hidden">
+          <div className="border-t border-line bg-surface px-4 py-3 md:hidden">
             <nav className="grid gap-1">
               {nav.map((n) => (
                 <NavLink key={n.to} to={sp(n.to)} className="site-link">

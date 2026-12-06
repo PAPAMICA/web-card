@@ -1,7 +1,8 @@
 import { useState } from 'react'
+import { readStoredUiTheme, setUiTheme, type UiTheme } from '../lib/uiTheme'
 import { useTranslation } from 'react-i18next'
 import { IconDownload, IconLogout, IconMonitor } from '../components/icons'
-import { Badge, Button, ErrorBox, Input, Loading, PageHeader, Panel, Select, Table, useConfirm, useErrorMessage, useToast } from '../components/ui'
+import { Badge, Button, ErrorBox, Input, Loading, PageHeader, Panel, Segmented, Select, Table, useConfirm, useErrorMessage, useToast } from '../components/ui'
 import { setLang, type Lang } from '../i18n'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -25,6 +26,7 @@ export default function Account() {
   useDocumentTitle(t('app.nav.account') + ' · WebCard')
   const [name, setName] = useState(me?.user.display_name ?? '')
   const [locale, setLocale] = useState<Lang>((me?.user.locale as Lang) || 'fr')
+  const [uiTheme, setUiThemeState] = useState<UiTheme>(readStoredUiTheme)
   const [busy, setBusy] = useState(false)
   const sessions = useAsync(() => api.get<Session[]>('/me/sessions'), [])
 
@@ -70,6 +72,22 @@ export default function Account() {
                 { value: 'en', label: 'English' },
               ]}
             />
+            <div className="field">
+              <span className="field-label">{t('account.theme')}</span>
+              <p className="field-hint">{t('account.themeHint')}</p>
+              <Segmented
+                value={uiTheme}
+                onChange={(v) => {
+                  setUiThemeState(v)
+                  setUiTheme(v)
+                }}
+                items={[
+                  { id: 'light', label: t('editor.modes.light') },
+                  { id: 'dark', label: t('editor.modes.dark') },
+                  { id: 'system', label: t('editor.modes.auto') },
+                ]}
+              />
+            </div>
             <div>
               <Button onClick={save} loading={busy}>
                 {t('common.save')}
