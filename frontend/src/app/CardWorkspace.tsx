@@ -19,6 +19,7 @@ import { api } from '../lib/api'
 import { displayName } from '../lib/card'
 import { useAsync } from '../lib/hooks'
 import type { Card } from '../lib/types'
+import { normalizeClassicExtras } from '../lib/cardExtraColor'
 import { normalizeWalletStyle, walletFieldError, type WalletColorField } from '../lib/walletColor'
 import { CardBadges } from './CardTile'
 import { EditorTab } from './editor/EditorTab'
@@ -43,7 +44,7 @@ export function draftOf(c: Card): Draft {
     accent_color: c.accent_color ?? '',
     font_family: c.font_family,
     profile: c.profile,
-    data: c.data,
+    data: normalizeClassicExtras(c.data),
     wallet: normalizeWalletStyle(c.wallet, c.color1, c.color2),
     slug: c.slug ?? '',
     video_url: c.video_url ?? '',
@@ -93,6 +94,7 @@ export default function CardWorkspace({ admin }: { admin?: boolean }) {
     setWalletErrors({})
     const body = {
       ...draft,
+      data: normalizeClassicExtras(draft.data),
       wallet: normalizeWalletStyle(draft.wallet, draft.color1, draft.color2),
     }
     try {

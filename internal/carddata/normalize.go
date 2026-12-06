@@ -229,6 +229,7 @@ func Normalize(d Data, original []byte) Data {
 	if _, ok := out["links"]; !ok {
 		out["links"] = []Link{}
 	}
+	NormalizeStyleExtras(out)
 	return out
 }
 

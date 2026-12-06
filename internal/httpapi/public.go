@@ -314,6 +314,7 @@ func (s *Server) handlePublicVCard(w http.ResponseWriter, r *http.Request, c *mo
 
 func (s *Server) handlePublicCardCSS(w http.ResponseWriter, r *http.Request, c *models.ContactCard) {
 	d := carddata.Parse(c.Data)
+	carddata.NormalizeStyleExtras(d)
 	c1, c2 := c.Color1, c.Color2
 	if !carddata.ValidHexColor(c1) {
 		c1 = "#0288d1"
@@ -323,8 +324,8 @@ func (s *Server) handlePublicCardCSS(w http.ResponseWriter, r *http.Request, c *
 	}
 	welcomeBg, welcomeSize := "#ffffff", 100
 	if m, ok := d["welcome_extra"].(map[string]interface{}); ok {
-		if v, ok := m["background"].(string); ok && carddata.ValidHexColor(v) {
-			welcomeBg = v
+		if v, ok := m["background"].(string); ok {
+			welcomeBg = models.NormalizeWalletColor(v, "#ffffff")
 		}
 		if z, ok := m["zoom"].(float64); ok && z > 0 && z <= 200 {
 			welcomeSize = int(z * 2)
