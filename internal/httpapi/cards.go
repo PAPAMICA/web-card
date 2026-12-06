@@ -44,18 +44,14 @@ func fileURL(pathID, path string, ts time.Time) string {
 	return fmt.Sprintf("/%s/assets/%s?v=%d", pathID, url.PathEscape(filepath.Base(path)), ts.Unix())
 }
 
-func (s *Server) assetsOf(c *models.ContactCard, d carddata.Data, brand *models.OrgBrand) cardAssets {
+func (s *Server) assetsOf(c *models.ContactCard, brand *models.OrgBrand) cardAssets {
 	pathID := c.PublicPathID()
 	var a cardAssets
 	if c.AvatarPath != nil && *c.AvatarPath != "" {
 		a.Avatar = fileURL(pathID, *c.AvatarPath, c.UpdatedAt)
-	} else if v := carddata.Str(d, "avatar"); strings.HasPrefix(v, "/"+pathID+"/assets/") {
-		a.Avatar = v
 	}
 	if c.WelcomePath != nil && *c.WelcomePath != "" {
 		a.Welcome = fileURL(pathID, *c.WelcomePath, c.UpdatedAt)
-	} else if v := carddata.Str(d, "welcome_screen"); strings.HasPrefix(v, "/"+pathID+"/assets/") {
-		a.Welcome = v
 	}
 	if c.LogoPath != nil && *c.LogoPath != "" {
 		a.Logo = fileURL(pathID, *c.LogoPath, c.UpdatedAt)
@@ -101,7 +97,7 @@ func (s *Server) viewCard(r *http.Request, c *models.ContactCard, acc orgAccess)
 		Data:         d,
 		Wallet:       models.ParseWalletPassStyle(c.Wallet, c.Color1, c.Color2),
 		URL:          s.cardPublicURL(c),
-		Assets:       s.assetsOf(c, d, brand),
+		Assets:       s.assetsOf(c, brand),
 		CanDelete:    acc.SuperAdmin || (!c.IsLegacy() && canEditCard(userFromCtx(r.Context()), acc, c)),
 		Brand:        brand,
 	}
@@ -401,6 +397,7 @@ func (s *Server) applyCardUpdate(r *http.Request, c *models.ContactCard, in card
 		if err != nil {
 			return validationError(err.Error())
 		}
+		pruneCardAssetData(c, next)
 	}
 	if brand := s.brandOf(r, c.OrganizationID); brand != nil {
 		b := *brand
@@ -433,6 +430,22 @@ func (s *Server) applyCardUpdate(r *http.Request, c *models.ContactCard, in card
 		}
 	}
 	return s.store.UpdateCard(r.Context(), c.ID, upd)
+}
+
+// pruneCardAssetData drops JSON asset URLs that no longer have a stored file path.
+func pruneCardAssetData(c *models.ContactCard, d carddata.Data) {
+	if c.AvatarPath == nil || *c.AvatarPath == "" {
+		delete(d, "avatar")
+	}
+	if c.WelcomePath == nil || *c.WelcomePath == "" {
+		delete(d, "welcome_screen")
+	}
+	if c.LogoPath == nil || *c.LogoPath == "" {
+		delete(d, "logo")
+	}
+	if c.BannerPath == nil || *c.BannerPath == "" {
+		delete(d, "banner")
+	}
 }
 
 // --- lifecycle ---
@@ -538,7 +551,7 @@ func (s *Server) handleUploadCardImage(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, "upload_invalid", err.Error())
 		return
 	}
-	pub := upload.PublicURL(c.PublicID, filepath.Base(path))
+	pub := upload.PublicURL(c.PublicPathID(), filepath.Base(path))
 	if err := s.store.SetCardAsset(r.Context(), c.ID, kind, &path, pub); err != nil {
 		s.internalError(w, r, err)
 		return
@@ -558,11 +571,12 @@ func (s *Server) handleDeleteCardImage(w http.ResponseWriter, r *http.Request) {
 		notFound(w)
 		return
 	}
-	if err := s.store.SetCardAsset(r.Context(), c.ID, kind, nil, ""); err != nil {
+	if err := s.store.DeleteCardAsset(r.Context(), c, kind, s.cfg.UploadDir); err != nil {
 		s.internalError(w, r, err)
 		return
 	}
 	updated, _ := s.store.GetCard(r.Context(), c.ID)
+	s.audit(r, "card.image_deleted", "card", c.ID.String(), &c.OrganizationID, map[string]interface{}{"kind": kind})
 	writeJSON(w, http.StatusOK, s.viewCard(r, updated, acc))
 }
 

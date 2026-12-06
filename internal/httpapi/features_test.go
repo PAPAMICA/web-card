@@ -117,6 +117,59 @@ func TestSignaturePreviewImagesLoad(t *testing.T) {
 	expect(t, e.do("GET", "/sig-icons/outline-nope-000000.png", nil), 404, "unknown icon")
 }
 
+func TestDeleteCardImages(t *testing.T) {
+	e := newEnv(t)
+	_, card, as := e.ownedCard("img-del@example.com", `{"firstname":"Test"}`)
+	base := "/api/cards/" + card.ID.String()
+	kinds := []string{"avatar", "logo", "logo_dark", "banner", "welcome"}
+	for _, kind := range kinds {
+		name := kind + ".png"
+		if kind == "welcome" {
+			name = "welcome.png"
+		}
+		expect(t, e.do("POST", base+"/images/"+kind, fileUpload(t, name, pngOf(t, color.NRGBA{40, 80, 120, 255}, 32, 32)), as), 200, "upload "+kind)
+		expect(t, e.do("DELETE", base+"/images/"+kind, nil, as), 200, "delete "+kind)
+		var view struct {
+			Assets cardAssets             `json:"assets"`
+			Data   map[string]interface{} `json:"data"`
+		}
+		decode(t, e.do("GET", base, nil, as), &view)
+		if kind == "logo_dark" {
+			if view.Assets.LogoDark != "" {
+				t.Fatalf("logo_dark asset must be empty, got %q", view.Assets.LogoDark)
+			}
+			continue
+		}
+		a, _ := json.Marshal(view.Assets)
+		if strings.Contains(string(a), "/assets/") {
+			t.Fatalf("assets after delete %s: %s", kind, a)
+		}
+	}
+	// Stale editor draft must not resurrect a removed logo via PUT.
+	var view struct {
+		Assets cardAssets             `json:"assets"`
+		Data   map[string]interface{} `json:"data"`
+	}
+	decode(t, e.do("GET", base, nil, as), &view)
+	expect(t, e.do("POST", base+"/images/logo", fileUpload(t, "l.png", pngOf(t, color.NRGBA{10, 10, 10, 255}, 20, 20)), as), 200, "upload logo again")
+	decode(t, e.do("GET", base, nil, as), &view)
+	view.Data["logo"] = "/evil/assets/logo.png"
+	payload := map[string]interface{}{
+		"label": card.Label, "theme": card.Theme, "color_mode": "light", "color1": card.Color1, "color2": card.Color2,
+		"font_family": card.FontFamily, "profile": card.Profile, "data": view.Data, "wallet": map[string]string{}, "slug": "", "video_url": "",
+	}
+	expect(t, e.do("DELETE", base+"/images/logo", nil, as), 200, "delete logo before stale save")
+	expect(t, e.do("PUT", base, payload, as), 200, "save stale draft")
+	decode(t, e.do("GET", base, nil, as), &view)
+	if view.Assets.Logo != "" {
+		t.Fatalf("stale data.logo must not restore asset: %+v", view.Assets)
+	}
+	_, stranger := e.user("stranger@example.com", false)
+	if rec := e.do("DELETE", base+"/images/avatar", nil, withCookie(stranger)); rec.Code != 404 {
+		t.Fatalf("outsider delete must be 404, got %d", rec.Code)
+	}
+}
+
 func TestDarkLogoAssetsAndLegacyVCard(t *testing.T) {
 	e := newEnv(t)
 	e.importLegacy()

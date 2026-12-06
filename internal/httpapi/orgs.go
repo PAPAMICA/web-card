@@ -726,7 +726,7 @@ func (s *Server) handleDirectory(w http.ResponseWriter, r *http.Request) {
 		d := carddata.Parse(c.Data)
 		out = append(out, entry{
 			PublicID: c.PublicID, Name: carddata.DisplayName(d), Job: carddata.Str(d, "job"), Company: carddata.Str(d, "company"),
-			Email: carddata.Str(d, "email"), URL: s.cardPublicURL(c), Avatar: s.assetsOf(c, d, nil).Avatar,
+			Email: carddata.Str(d, "email"), URL: s.cardPublicURL(c), Avatar: s.assetsOf(c, nil).Avatar,
 		})
 	}
 	writeJSON(w, http.StatusOK, out)

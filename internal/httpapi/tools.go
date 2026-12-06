@@ -333,7 +333,7 @@ func (s *Server) handlePublicGoogleWallet(w http.ResponseWriter, r *http.Request
 	}
 	data, style := s.walletInput(c)
 	logoURL := ""
-	if a := s.assetsOf(c, carddata.Parse(c.Data), nil); a.Avatar != "" {
+	if a := s.assetsOf(c, nil); a.Avatar != "" {
 		logoURL = s.cfg.PublicBaseURL + a.Avatar
 	}
 	u, err := googlewallet.SaveURL(s.cfg, googlewallet.ObjectInput{

@@ -278,11 +278,24 @@ function ImageSlot({ card, kind, onCardChange, onUploaded }: { card: Card; kind:
     await sendFile(file)
   }
   async function remove() {
-    if (!(await confirm({ title: t('editor.removeImage'), danger: true, confirm: t('common.remove') }))) return
+    const label = t('editor.images.' + kind)
+    if (
+      !(await confirm({
+        title: t('editor.removeImage'),
+        message: t('editor.removeImageText', { label }),
+        danger: true,
+        confirm: t('common.remove'),
+      }))
+    )
+      return
+    setBusy(true)
     try {
       onCardChange(await api.del<Card>(`/cards/${card.id}/images/${kind}`))
+      toast(t('editor.imageRemoved'))
     } catch (e) {
       toast(errMsg(e), 'danger')
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -307,7 +320,7 @@ function ImageSlot({ card, kind, onCardChange, onUploaded }: { card: Card; kind:
             <span className="hidden sm:inline">{url ? t('editor.replace') : t('editor.upload')}</span>
           </FileButton>
           {url && (
-            <Button variant="ghost" size="sm" onClick={remove} aria-label={t('common.remove')}>
+            <Button variant="ghost" size="sm" onClick={remove} disabled={busy} aria-label={t('common.remove')}>
               <IconTrash size={16} />
             </Button>
           )}
