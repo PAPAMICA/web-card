@@ -20,15 +20,18 @@ import (
 	"github.com/PAPAMICA/web-card/internal/webhook"
 )
 
-// consentVersion identifies the wording below; bump it whenever the text changes.
+// consentVersion identifies the wording below; bump it whenever the text changes
+// (and the lead_submissions.consent_version default with a new migration).
 const consentVersion = "2026-12-v1"
 
 func consentText(lang, holder string) string {
+	recipientFR := "à " + holder
 	if holder == "" {
-		holder = tr(lang, "le titulaire de cette carte", "the owner of this card")
+		recipientFR = "au titulaire de cette carte"
+		holder = "the owner of this card"
 	}
 	return tr(lang,
-		"J'accepte que les informations saisies soient transmises à "+holder+" afin d'être recontacté(e). Elles ne sont utilisées à aucune autre fin et je peux demander leur suppression à tout moment.",
+		"J'accepte que les informations saisies soient transmises "+recipientFR+" afin d'être recontacté(e). Elles ne sont utilisées à aucune autre fin et je peux demander leur suppression à tout moment.",
 		"I agree that the information entered is shared with "+holder+" so that I can be contacted. It is not used for any other purpose and I can ask for its deletion at any time.")
 }
 

@@ -658,6 +658,17 @@ func TestLeadConsentAndCSVInjection(t *testing.T) {
 	if len(contacts) != 1 || contacts[0].ConsentVersion != consentVersion || contacts[0].ConsentText == "" {
 		t.Fatalf("consent not stored: %+v", contacts)
 	}
+	var def string
+	must(t, e.st.Pool().QueryRow(context.Background(), `SELECT column_default FROM information_schema.columns WHERE table_name = 'lead_submissions' AND column_name = 'consent_version'`).Scan(&def))
+	if !strings.Contains(def, "'"+consentVersion+"'") {
+		t.Fatalf("consent_version default %q does not match %q", def, consentVersion)
+	}
+	if fr := consentText("fr", ""); !strings.Contains(fr, "transmises au titulaire de cette carte") {
+		t.Fatalf("French consent text: %s", fr)
+	}
+	if fr := consentText("fr", "Alice Martin"); !strings.Contains(fr, "transmises à Alice Martin") {
+		t.Fatalf("French consent text: %s", fr)
+	}
 }
 
 func TestPublicFormsRateLimitedAndHoneypot(t *testing.T) {
