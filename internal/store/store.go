@@ -2,10 +2,13 @@ package store
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/PAPAMICA/web-card/internal/models"
@@ -23,6 +26,31 @@ func (s *Store) Pool() *pgxpool.Pool {
 	return s.pool
 }
 
+var ErrForbidden = errors.New("interdit")
+
+func IsNoRows(err error) bool {
+	return errors.Is(err, pgx.ErrNoRows)
+}
+
+func isUnique(err error, constraint string) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505" && (constraint == "" || pgErr.ConstraintName == constraint)
+}
+
+func normalizeEmail(e string) string {
+	return strings.ToLower(strings.TrimSpace(e))
+}
+
+const userCols = `id, email, display_name, is_super_admin, locale, disabled_at, last_login_at, created_at`
+
+func scanUser(row pgx.Row) (*models.User, error) {
+	var u models.User
+	if err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &u.IsSuperAdmin, &u.Locale, &u.DisabledAt, &u.LastLoginAt, &u.CreatedAt); err != nil {
+		return nil, err
+	}
+	return &u, nil
+}
+
 func (s *Store) BootstrapSuperAdmin(ctx context.Context, email string) error {
 	email = normalizeEmail(email)
 	if email == "" {
@@ -31,106 +59,94 @@ func (s *Store) BootstrapSuperAdmin(ctx context.Context, email string) error {
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO users (email, is_super_admin, display_name)
 		VALUES ($1, true, 'Administrateur')
-		ON CONFLICT (email) DO UPDATE SET is_super_admin = true`, email)
+		ON CONFLICT (email) DO UPDATE SET is_super_admin = true, disabled_at = NULL`, email)
 	return err
 }
 
 func (s *Store) GetUserByEmail(ctx context.Context, email string) (*models.User, error) {
-	email = normalizeEmail(email)
-	var u models.User
-	err := s.pool.QueryRow(ctx, `
-		SELECT id, email, display_name, is_super_admin, created_at
-		FROM users WHERE lower(email) = $1`, email).
-		Scan(&u.ID, &u.Email, &u.DisplayName, &u.IsSuperAdmin, &u.CreatedAt)
-	if err != nil {
-		return nil, err
-	}
-	return &u, nil
+	return scanUser(s.pool.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE lower(email) = $1`, normalizeEmail(email)))
 }
 
 func (s *Store) GetUserByID(ctx context.Context, id uuid.UUID) (*models.User, error) {
-	var u models.User
-	err := s.pool.QueryRow(ctx, `
-		SELECT id, email, display_name, is_super_admin, created_at
-		FROM users WHERE id = $1`, id).
-		Scan(&u.ID, &u.Email, &u.DisplayName, &u.IsSuperAdmin, &u.CreatedAt)
-	if err != nil {
-		return nil, err
-	}
-	return &u, nil
+	return scanUser(s.pool.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE id = $1`, id))
 }
 
 func (s *Store) CreateUser(ctx context.Context, email, displayName string) (*models.User, error) {
-	email = normalizeEmail(email)
-	var u models.User
-	err := s.pool.QueryRow(ctx, `
+	return scanUser(s.pool.QueryRow(ctx, `
 		INSERT INTO users (email, display_name) VALUES ($1, $2)
-		RETURNING id, email, display_name, is_super_admin, created_at`,
-		email, displayName).
-		Scan(&u.ID, &u.Email, &u.DisplayName, &u.IsSuperAdmin, &u.CreatedAt)
-	return &u, err
+		RETURNING `+userCols, normalizeEmail(email), strings.TrimSpace(displayName)))
 }
 
-func (s *Store) CreateOrganization(ctx context.Context, name string) (*models.Organization, error) {
-	var o models.Organization
-	err := s.pool.QueryRow(ctx, `
-		INSERT INTO organizations (name) VALUES ($1)
-		RETURNING id, name, plan_id, created_at`, name).
-		Scan(&o.ID, &o.Name, &o.PlanID, &o.CreatedAt)
-	return &o, err
+// EnsureUser returns the user with this e-mail, creating it when missing.
+func (s *Store) EnsureUser(ctx context.Context, email, displayName string) (*models.User, bool, error) {
+	u, err := s.GetUserByEmail(ctx, email)
+	if err == nil {
+		return u, false, nil
+	}
+	if !IsNoRows(err) {
+		return nil, false, err
+	}
+	u, err = s.CreateUser(ctx, email, displayName)
+	return u, err == nil, err
 }
 
-func (s *Store) AddOrgMember(ctx context.Context, orgID, userID uuid.UUID, role models.OrgRole) error {
-	_, err := s.pool.Exec(ctx, `
-		INSERT INTO organization_members (organization_id, user_id, role)
-		VALUES ($1, $2, $3)
-		ON CONFLICT DO NOTHING`, orgID, userID, role)
+func (s *Store) UpdateUserProfile(ctx context.Context, id uuid.UUID, displayName, locale string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE users SET display_name = $2, locale = $3, updated_at = now() WHERE id = $1`, id, displayName, locale)
 	return err
 }
 
-func (s *Store) UserOrgRole(ctx context.Context, orgID, userID uuid.UUID) (models.OrgRole, bool, error) {
-	var role models.OrgRole
-	err := s.pool.QueryRow(ctx, `
-		SELECT role FROM organization_members
-		WHERE organization_id = $1 AND user_id = $2`, orgID, userID).Scan(&role)
+func (s *Store) AdminUpdateUser(ctx context.Context, id uuid.UUID, displayName string, superAdmin, disabled bool) error {
+	ct, err := s.pool.Exec(ctx, `
+		UPDATE users SET display_name = $2, is_super_admin = $3,
+			disabled_at = CASE WHEN $4 THEN COALESCE(disabled_at, now()) ELSE NULL END,
+			updated_at = now()
+		WHERE id = $1`, id, displayName, superAdmin, disabled)
 	if err != nil {
-		return "", false, err
+		return err
 	}
-	return role, true, nil
+	if ct.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	if disabled {
+		_, err = s.pool.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, id)
+	}
+	return err
 }
 
-func (s *Store) ListUserOrganizations(ctx context.Context, userID uuid.UUID) ([]models.Organization, error) {
+func (s *Store) TouchLogin(ctx context.Context, id uuid.UUID) {
+	_, _ = s.pool.Exec(ctx, `UPDATE users SET last_login_at = now() WHERE id = $1`, id)
+}
+
+type UserRow struct {
+	models.User
+	OrgCount  int `json:"org_count"`
+	CardCount int `json:"card_count"`
+}
+
+func (s *Store) ListUsers(ctx context.Context, q string) ([]UserRow, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT o.id, o.name, o.plan_id, o.created_at
-		FROM organizations o
-		JOIN organization_members m ON m.organization_id = o.id
-		WHERE m.user_id = $1
-		ORDER BY o.name`, userID)
+		SELECT u.id, u.email, u.display_name, u.is_super_admin, u.locale, u.disabled_at, u.last_login_at, u.created_at,
+			(SELECT count(*) FROM organization_members m WHERE m.user_id = u.id),
+			(SELECT count(*) FROM contact_cards c WHERE c.owner_user_id = u.id AND c.deleted_at IS NULL)
+		FROM users u
+		WHERE $1 = '' OR u.email ILIKE '%' || $1 || '%' OR u.display_name ILIKE '%' || $1 || '%'
+		ORDER BY u.email LIMIT 500`, strings.TrimSpace(q))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []models.Organization
+	out := []UserRow{}
 	for rows.Next() {
-		var o models.Organization
-		if err := rows.Scan(&o.ID, &o.Name, &o.PlanID, &o.CreatedAt); err != nil {
+		var r UserRow
+		if err := rows.Scan(&r.ID, &r.Email, &r.DisplayName, &r.IsSuperAdmin, &r.Locale, &r.DisabledAt, &r.LastLoginAt, &r.CreatedAt, &r.OrgCount, &r.CardCount); err != nil {
 			return nil, err
 		}
-		out = append(out, o)
+		out = append(out, r)
 	}
 	return out, rows.Err()
 }
 
-func (s *Store) GetOrganizationByName(ctx context.Context, name string) (*models.Organization, error) {
-	var o models.Organization
-	err := s.pool.QueryRow(ctx, `
-		SELECT id, name, plan_id, created_at FROM organizations WHERE name = $1`, name).
-		Scan(&o.ID, &o.Name, &o.PlanID, &o.CreatedAt)
-	if err != nil {
-		return nil, err
-	}
-	return &o, nil
-}
+// --- magic links & sessions ---
 
 func (s *Store) CreateMagicLink(ctx context.Context, email, tokenHash string, expires time.Time) error {
 	_, err := s.pool.Exec(ctx, `
@@ -149,19 +165,21 @@ func (s *Store) ConsumeMagicLink(ctx context.Context, tokenHash string) (string,
 	return email, err
 }
 
-func (s *Store) CreateSession(ctx context.Context, userID uuid.UUID, tokenHash string, expires time.Time) error {
+func (s *Store) CreateSession(ctx context.Context, userID uuid.UUID, tokenHash string, expires time.Time, userAgent, ip string) error {
+	if len(userAgent) > 300 {
+		userAgent = userAgent[:300]
+	}
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO sessions (user_id, token_hash, expires_at) VALUES ($1, $2, $3)`,
-		userID, tokenHash, expires)
+		INSERT INTO sessions (user_id, token_hash, expires_at, user_agent, ip) VALUES ($1, $2, $3, $4, $5)`,
+		userID, tokenHash, expires, userAgent, ip)
 	return err
 }
 
-func (s *Store) GetSessionUserID(ctx context.Context, tokenHash string) (uuid.UUID, error) {
-	var id uuid.UUID
-	err := s.pool.QueryRow(ctx, `
-		SELECT user_id FROM sessions
-		WHERE token_hash = $1 AND expires_at > now()`, tokenHash).Scan(&id)
-	return id, err
+func (s *Store) GetSessionUser(ctx context.Context, tokenHash string) (*models.User, error) {
+	return scanUser(s.pool.QueryRow(ctx, `
+		SELECT u.id, u.email, u.display_name, u.is_super_admin, u.locale, u.disabled_at, u.last_login_at, u.created_at
+		FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.token_hash = $1 AND s.expires_at > now() AND u.disabled_at IS NULL`, tokenHash))
 }
 
 func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
@@ -169,10 +187,42 @@ func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
 	return err
 }
 
+func (s *Store) DeleteUserSessions(ctx context.Context, userID uuid.UUID, exceptHash string) (int64, error) {
+	ct, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2`, userID, exceptHash)
+	return ct.RowsAffected(), err
+}
+
+type SessionInfo struct {
+	ID        uuid.UUID `json:"id"`
+	UserAgent string    `json:"user_agent"`
+	IP        string    `json:"ip"`
+	CreatedAt time.Time `json:"created_at"`
+	ExpiresAt time.Time `json:"expires_at"`
+	Current   bool      `json:"current"`
+}
+
+func (s *Store) ListUserSessions(ctx context.Context, userID uuid.UUID, currentHash string) ([]SessionInfo, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, user_agent, ip, created_at, expires_at, token_hash = $2
+		FROM sessions WHERE user_id = $1 AND expires_at > now() ORDER BY created_at DESC`, userID, currentHash)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []SessionInfo{}
+	for rows.Next() {
+		var si SessionInfo
+		if err := rows.Scan(&si.ID, &si.UserAgent, &si.IP, &si.CreatedAt, &si.ExpiresAt, &si.Current); err != nil {
+			return nil, err
+		}
+		out = append(out, si)
+	}
+	return out, rows.Err()
+}
+
 func (s *Store) RateLimitInc(ctx context.Context, key string, limit int, window time.Duration) (bool, error) {
 	now := time.Now()
 	var count int
-	var windowStart time.Time
 	err := s.pool.QueryRow(ctx, `
 		INSERT INTO rate_limit_buckets (key, count, window_start)
 		VALUES ($1, 1, $2)
@@ -185,14 +235,33 @@ func (s *Store) RateLimitInc(ctx context.Context, key string, limit int, window 
 				WHEN rate_limit_buckets.window_start < $3 THEN $2
 				ELSE rate_limit_buckets.window_start
 			END
-		RETURNING count, window_start`,
-		key, now, now.Add(-window)).Scan(&count, &windowStart)
+		RETURNING count`,
+		key, now, now.Add(-window)).Scan(&count)
 	if err != nil {
 		return false, err
 	}
 	return count <= limit, nil
 }
 
-func normalizeEmail(e string) string {
-	return strings.ToLower(strings.TrimSpace(e))
+func (s *Store) PurgeExpired(ctx context.Context) error {
+	var errs []error
+	for _, q := range []string{
+		`DELETE FROM sessions WHERE expires_at < now()`,
+		`DELETE FROM magic_link_tokens WHERE expires_at < now() - interval '1 day'`,
+		`DELETE FROM rate_limit_buckets WHERE window_start < now() - interval '1 day'`,
+		`DELETE FROM webhook_deliveries WHERE created_at < now() - interval '90 days'`,
+	} {
+		if _, err := s.pool.Exec(ctx, q); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (s *Store) DeleteSessionByID(ctx context.Context, userID, sessionID uuid.UUID) error {
+	ct, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE id = $2 AND user_id = $1`, userID, sessionID)
+	if err == nil && ct.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	return err
 }

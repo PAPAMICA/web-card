@@ -4,106 +4,184 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/PAPAMICA/web-card/internal/models"
 )
 
-const cardSelectCols = `id, organization_id, public_id, slug, theme, color_mode, color1, color2, data, wallet,
-	avatar_path, welcome_path, view_count, download_count, created_at, updated_at,
-	original_vcard_path, vcard_pristine,
-	profile, owner_user_id, font_family, video_url`
-
-func scanCard(row pgx.Row) (models.ContactCard, error) {
-	var c models.ContactCard
-	err := row.Scan(&c.ID, &c.OrganizationID, &c.PublicID, &c.Slug, &c.Theme, &c.ColorMode, &c.Color1, &c.Color2, &c.Data,
-		&c.Wallet, &c.AvatarPath, &c.WelcomePath, &c.ViewCount, &c.DownloadCount, &c.CreatedAt, &c.UpdatedAt,
-		&c.OriginalVcard, &c.VcardPristine,
-		&c.Profile, &c.OwnerUserID, &c.FontFamily, &c.VideoURL)
-	return c, err
-}
-
 var ErrSlugDuplicate = errors.New("slug déjà utilisé")
 
-func (s *Store) CreateCard(ctx context.Context, orgID uuid.UUID, publicID string, theme models.CardTheme, color1, color2 string, data json.RawMessage, ownerID *uuid.UUID) (*models.ContactCard, error) {
-	wallet, _ := json.Marshal(models.DefaultWalletPassStyle(color1, color2))
-	row := s.pool.QueryRow(ctx, `
-		INSERT INTO contact_cards (organization_id, public_id, theme, color1, color2, data, wallet, owner_user_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-		RETURNING `+cardSelectCols,
-		orgID, publicID, theme, color1, color2, data, wallet, ownerID)
-	c, err := scanCard(row)
-	return &c, err
-}
+const cardSelectCols = `c.id, c.organization_id, c.public_id, c.slug, c.label, c.source, c.theme, c.color_mode, c.color1, c.color2,
+	c.data, c.wallet, c.avatar_path, c.welcome_path, c.logo_path, c.banner_path, c.view_count, c.download_count,
+	c.created_at, c.updated_at, c.original_vcard_path, c.vcard_pristine, c.profile, c.owner_user_id, c.font_family,
+	c.video_url, c.disabled_at, c.deleted_at, o.name, o.disabled_at, COALESCE(u.email, '')`
 
-func (s *Store) GetCardByPublicID(ctx context.Context, publicID string) (*models.ContactCard, error) {
-	row := s.pool.QueryRow(ctx, `SELECT `+cardSelectCols+` FROM contact_cards WHERE public_id = $1`, publicID)
-	c, err := scanCard(row)
+const cardFrom = ` FROM contact_cards c JOIN organizations o ON o.id = c.organization_id LEFT JOIN users u ON u.id = c.owner_user_id `
+
+func scanCard(row pgx.Row) (*models.ContactCard, error) {
+	var c models.ContactCard
+	err := row.Scan(&c.ID, &c.OrganizationID, &c.PublicID, &c.Slug, &c.Label, &c.Source, &c.Theme, &c.ColorMode, &c.Color1, &c.Color2,
+		&c.Data, &c.Wallet, &c.AvatarPath, &c.WelcomePath, &c.LogoPath, &c.BannerPath, &c.ViewCount, &c.DownloadCount,
+		&c.CreatedAt, &c.UpdatedAt, &c.OriginalVcard, &c.VcardPristine, &c.Profile, &c.OwnerUserID, &c.FontFamily,
+		&c.VideoURL, &c.DisabledAt, &c.DeletedAt, &c.OrganizationName, &c.OrgDisabledAt, &c.OwnerEmail)
 	if err != nil {
 		return nil, err
 	}
+	c.HasOriginal = c.OriginalVcard != nil && *c.OriginalVcard != ""
 	return &c, nil
-}
-
-func (s *Store) GetCardBySlug(ctx context.Context, slug string) (*models.ContactCard, error) {
-	row := s.pool.QueryRow(ctx, `SELECT `+cardSelectCols+` FROM contact_cards WHERE slug = $1`, slug)
-	c, err := scanCard(row)
-	if err != nil {
-		return nil, err
-	}
-	return &c, nil
-}
-
-func (s *Store) ListOrgCards(ctx context.Context, orgID uuid.UUID) ([]models.ContactCard, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+cardSelectCols+` FROM contact_cards WHERE organization_id = $1 ORDER BY updated_at DESC`, orgID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	return scanCards(rows)
-}
-
-func (s *Store) ListAllCards(ctx context.Context) ([]models.ContactCard, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+cardSelectCols+` FROM contact_cards ORDER BY updated_at DESC LIMIT 500`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	return scanCards(rows)
 }
 
 func scanCards(rows pgx.Rows) ([]models.ContactCard, error) {
-	var out []models.ContactCard
+	defer rows.Close()
+	out := []models.ContactCard{}
 	for rows.Next() {
-		var c models.ContactCard
-		if err := rows.Scan(&c.ID, &c.OrganizationID, &c.PublicID, &c.Slug, &c.Theme, &c.ColorMode, &c.Color1, &c.Color2, &c.Data,
-			&c.Wallet, &c.AvatarPath, &c.WelcomePath, &c.ViewCount, &c.DownloadCount, &c.CreatedAt, &c.UpdatedAt,
-			&c.OriginalVcard, &c.VcardPristine,
-			&c.Profile, &c.OwnerUserID, &c.FontFamily, &c.VideoURL); err != nil {
+		c, err := scanCard(rows)
+		if err != nil {
 			return nil, err
 		}
-		out = append(out, c)
+		out = append(out, *c)
 	}
 	return out, rows.Err()
 }
 
-func (s *Store) UpdateCard(ctx context.Context, cardID uuid.UUID, theme models.CardTheme, colorMode, color1, color2 string, data, wallet json.RawMessage, slug *string, profile models.CardProfile, font string, video *string) error {
-	if profile == "" {
-		profile = models.ProfileProfessional
+type NewCard struct {
+	OrgID      uuid.UUID
+	PublicID   string
+	Label      string
+	Source     string
+	Theme      string
+	Color1     string
+	Color2     string
+	FontFamily string
+	Profile    models.CardProfile
+	Data       json.RawMessage
+	OwnerID    *uuid.UUID
+}
+
+func (s *Store) CreateCard(ctx context.Context, n NewCard) (*models.ContactCard, error) {
+	if n.Source == "" {
+		n.Source = models.SourceApp
 	}
-	if font == "" {
-		font = "system"
+	if n.Theme == "" {
+		n.Theme = "modern"
 	}
+	if n.FontFamily == "" {
+		n.FontFamily = "system"
+	}
+	if n.Profile == "" {
+		n.Profile = models.ProfileProfessional
+	}
+	wallet, _ := json.Marshal(models.DefaultWalletPassStyle(n.Color1, n.Color2))
+	var id uuid.UUID
+	err := s.pool.QueryRow(ctx, `
+		INSERT INTO contact_cards (organization_id, public_id, label, source, theme, color1, color2, font_family, profile, data, wallet, owner_user_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
+		n.OrgID, n.PublicID, n.Label, n.Source, n.Theme, n.Color1, n.Color2, n.FontFamily, n.Profile, n.Data, wallet, n.OwnerID).Scan(&id)
+	if err != nil {
+		return nil, err
+	}
+	return s.GetCard(ctx, id)
+}
+
+func (s *Store) GetCard(ctx context.Context, cardID uuid.UUID) (*models.ContactCard, error) {
+	return scanCard(s.pool.QueryRow(ctx, `SELECT `+cardSelectCols+cardFrom+`WHERE c.id = $1`, cardID))
+}
+
+func (s *Store) GetCardByPublicID(ctx context.Context, publicID string) (*models.ContactCard, error) {
+	return scanCard(s.pool.QueryRow(ctx, `SELECT `+cardSelectCols+cardFrom+`WHERE c.public_id = $1`, publicID))
+}
+
+func (s *Store) GetCardBySlug(ctx context.Context, slug string) (*models.ContactCard, error) {
+	return scanCard(s.pool.QueryRow(ctx, `SELECT `+cardSelectCols+cardFrom+`WHERE c.slug = $1`, strings.ToLower(slug)))
+}
+
+func (s *Store) ListOrgCards(ctx context.Context, orgID uuid.UUID) ([]models.ContactCard, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+cardSelectCols+cardFrom+`
+		WHERE c.organization_id = $1 AND c.deleted_at IS NULL ORDER BY c.updated_at DESC`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	return scanCards(rows)
+}
+
+// ListCardsForUser returns the cards the user may edit: every card of the
+// organisations where they are owner/editor, and their own cards elsewhere.
+func (s *Store) ListCardsForUser(ctx context.Context, userID uuid.UUID) ([]models.ContactCard, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+cardSelectCols+cardFrom+`
+		JOIN organization_members m ON m.organization_id = c.organization_id AND m.user_id = $1
+		WHERE c.deleted_at IS NULL AND o.disabled_at IS NULL
+		  AND (m.role IN ('owner', 'editor') OR c.owner_user_id = $1)
+		ORDER BY c.updated_at DESC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	return scanCards(rows)
+}
+
+type CardFilter struct {
+	Query  string
+	OrgID  *uuid.UUID
+	Source string
+	Status string // live | disabled | deleted | ""
+}
+
+func (s *Store) AdminListCards(ctx context.Context, f CardFilter) ([]models.ContactCard, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+cardSelectCols+cardFrom+`
+		WHERE ($1 = '' OR c.public_id ILIKE '%' || $1 || '%' OR c.slug ILIKE '%' || $1 || '%' OR c.label ILIKE '%' || $1 || '%'
+				OR c.data->>'firstname' ILIKE '%' || $1 || '%' OR c.data->>'lastname' ILIKE '%' || $1 || '%'
+				OR c.data->>'company' ILIKE '%' || $1 || '%' OR c.data->>'email' ILIKE '%' || $1 || '%')
+		  AND ($2::uuid IS NULL OR c.organization_id = $2)
+		  AND ($3 = '' OR c.source = $3)
+		  AND (CASE $4
+				WHEN 'live' THEN c.deleted_at IS NULL AND c.disabled_at IS NULL
+				WHEN 'disabled' THEN c.deleted_at IS NULL AND c.disabled_at IS NOT NULL
+				WHEN 'deleted' THEN c.deleted_at IS NOT NULL
+				ELSE c.deleted_at IS NULL END)
+		ORDER BY c.updated_at DESC LIMIT 1000`, strings.TrimSpace(f.Query), f.OrgID, f.Source, f.Status)
+	if err != nil {
+		return nil, err
+	}
+	return scanCards(rows)
+}
+
+func (s *Store) ListLegacyCards(ctx context.Context) ([]models.ContactCard, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+cardSelectCols+cardFrom+`WHERE c.source = 'legacy_import' ORDER BY c.public_id`)
+	if err != nil {
+		return nil, err
+	}
+	return scanCards(rows)
+}
+
+type CardUpdate struct {
+	Label      string
+	Theme      string
+	ColorMode  string
+	Color1     string
+	Color2     string
+	Data       json.RawMessage
+	Wallet     json.RawMessage
+	Slug       *string
+	Profile    models.CardProfile
+	FontFamily string
+	VideoURL   *string
+	// KeepPristine leaves vcard_pristine untouched (no vCard-relevant change).
+	KeepPristine bool
+}
+
+func (s *Store) UpdateCard(ctx context.Context, cardID uuid.UUID, u CardUpdate) error {
 	ct, err := s.pool.Exec(ctx, `
 		UPDATE contact_cards SET
-			theme = $2, color_mode = $3, color1 = $4, color2 = $5, data = $6, wallet = $7, slug = $8,
-			profile = $9, font_family = $10, video_url = $11, vcard_pristine = false, updated_at = now()
-		WHERE id = $1`, cardID, theme, colorMode, color1, color2, data, wallet, slug, profile, font, video)
+			label = $2, theme = $3, color_mode = $4, color1 = $5, color2 = $6, data = $7, wallet = $8, slug = $9,
+			profile = $10, font_family = $11, video_url = $12,
+			vcard_pristine = CASE WHEN $13 THEN vcard_pristine ELSE false END,
+			updated_at = now()
+		WHERE id = $1`, cardID, u.Label, u.Theme, u.ColorMode, u.Color1, u.Color2, u.Data, u.Wallet, u.Slug,
+		u.Profile, u.FontFamily, u.VideoURL, u.KeepPristine)
 	if err != nil {
-		if isUniqueSlug(err) {
+		if isUnique(err, "contact_cards_slug_key") {
 			return ErrSlugDuplicate
 		}
 		return err
@@ -114,60 +192,114 @@ func (s *Store) UpdateCard(ctx context.Context, cardID uuid.UUID, theme models.C
 	return nil
 }
 
-func isUniqueSlug(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "contact_cards_slug_key"
-}
-
-func (s *Store) SetCardAssetPaths(ctx context.Context, cardID uuid.UUID, avatar, welcome *string) error {
-	_, err := s.pool.Exec(ctx, `
-		UPDATE contact_cards SET avatar_path = $2, welcome_path = $3, vcard_pristine = false, updated_at = now() WHERE id = $1`,
-		cardID, avatar, welcome)
+// SetCardAsset stores the file path of an uploaded image and the public URL in data.
+func (s *Store) SetCardAsset(ctx context.Context, cardID uuid.UUID, kind string, path *string, publicURL string) error {
+	col := map[string]string{"avatar": "avatar_path", "welcome": "welcome_path", "logo": "logo_path", "banner": "banner_path"}[kind]
+	key := map[string]string{"avatar": "avatar", "welcome": "welcome_screen", "logo": "logo", "banner": "banner"}[kind]
+	if col == "" {
+		return errors.New("type d'image inconnu")
+	}
+	pristine := ""
+	if kind == "avatar" {
+		pristine = ", vcard_pristine = false"
+	}
+	_, err := s.pool.Exec(ctx, `UPDATE contact_cards SET `+col+` = $2, data = jsonb_set(data, $3, to_jsonb($4::text))`+pristine+`, updated_at = now() WHERE id = $1`,
+		cardID, path, []string{key}, publicURL)
 	return err
 }
 
-func (s *Store) IncCardView(ctx context.Context, publicID string) error {
-	_, err := s.pool.Exec(ctx, `UPDATE contact_cards SET view_count = view_count + 1 WHERE public_id = $1`, publicID)
+func (s *Store) SetCardDisabled(ctx context.Context, cardID uuid.UUID, disabled bool) error {
+	ct, err := s.pool.Exec(ctx, `UPDATE contact_cards SET disabled_at = CASE WHEN $2 THEN COALESCE(disabled_at, now()) ELSE NULL END, updated_at = now() WHERE id = $1`, cardID, disabled)
+	if err == nil && ct.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
 	return err
 }
 
-func (s *Store) IncCardDownload(ctx context.Context, publicID string) error {
-	_, err := s.pool.Exec(ctx, `UPDATE contact_cards SET download_count = download_count + 1 WHERE public_id = $1`, publicID)
+// SoftDeleteCard hides the card; the row and its public id are kept so it can be restored.
+func (s *Store) SoftDeleteCard(ctx context.Context, cardID uuid.UUID) error {
+	ct, err := s.pool.Exec(ctx, `UPDATE contact_cards SET deleted_at = now(), slug = NULL, updated_at = now() WHERE id = $1 AND deleted_at IS NULL`, cardID)
+	if err == nil && ct.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
 	return err
 }
 
-func (s *Store) UpsertCardByPublicID(ctx context.Context, orgID uuid.UUID, publicID string, theme models.CardTheme, color1, color2 string, data json.RawMessage, avatarPath, welcomePath, vcardPath *string, vcardPristine bool) (*models.ContactCard, error) {
+func (s *Store) RestoreCard(ctx context.Context, cardID uuid.UUID) error {
+	ct, err := s.pool.Exec(ctx, `UPDATE contact_cards SET deleted_at = NULL, updated_at = now() WHERE id = $1`, cardID)
+	if err == nil && ct.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	return err
+}
+
+func (s *Store) TransferCard(ctx context.Context, cardID, orgID uuid.UUID, ownerID *uuid.UUID) error {
+	ct, err := s.pool.Exec(ctx, `UPDATE contact_cards SET organization_id = $2, owner_user_id = $3, updated_at = now() WHERE id = $1`, cardID, orgID, ownerID)
+	if err == nil && ct.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	return err
+}
+
+func (s *Store) SetVCardPristine(ctx context.Context, cardID uuid.UUID, pristine bool) error {
+	_, err := s.pool.Exec(ctx, `UPDATE contact_cards SET vcard_pristine = $2 WHERE id = $1 AND original_vcard_path IS NOT NULL`, cardID, pristine)
+	return err
+}
+
+func (s *Store) IncCardView(ctx context.Context, cardID uuid.UUID) error {
+	_, err := s.pool.Exec(ctx, `UPDATE contact_cards SET view_count = view_count + 1 WHERE id = $1`, cardID)
+	return err
+}
+
+func (s *Store) IncCardDownload(ctx context.Context, cardID uuid.UUID) error {
+	_, err := s.pool.Exec(ctx, `UPDATE contact_cards SET download_count = download_count + 1 WHERE id = $1`, cardID)
+	return err
+}
+
+// UpsertCardByPublicID is used by `webcard import-legacy` and is idempotent on public_id.
+// Re-importing never resets edits made in the user space once the vCard is no longer pristine.
+func (s *Store) UpsertCardByPublicID(ctx context.Context, orgID uuid.UUID, publicID string, theme string, color1, color2 string, data json.RawMessage, avatarPath, welcomePath, vcardPath *string, vcardPristine bool) (*models.ContactCard, error) {
 	wallet, _ := json.Marshal(models.DefaultWalletPassStyle(color1, color2))
-	row := s.pool.QueryRow(ctx, `
-		INSERT INTO contact_cards (organization_id, public_id, theme, color1, color2, data, wallet, avatar_path, welcome_path, original_vcard_path, vcard_pristine)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+	var id uuid.UUID
+	err := s.pool.QueryRow(ctx, `
+		INSERT INTO contact_cards (organization_id, public_id, theme, color1, color2, data, wallet, avatar_path, welcome_path, original_vcard_path, vcard_pristine, source)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'legacy_import')
 		ON CONFLICT (public_id) DO UPDATE SET
-			organization_id = EXCLUDED.organization_id,
-			theme = EXCLUDED.theme,
-			color1 = EXCLUDED.color1,
-			color2 = EXCLUDED.color2,
-			data = EXCLUDED.data,
-			avatar_path = COALESCE(EXCLUDED.avatar_path, contact_cards.avatar_path),
-			welcome_path = COALESCE(EXCLUDED.welcome_path, contact_cards.welcome_path),
+			theme = CASE WHEN contact_cards.vcard_pristine THEN EXCLUDED.theme ELSE contact_cards.theme END,
+			color1 = CASE WHEN contact_cards.vcard_pristine THEN EXCLUDED.color1 ELSE contact_cards.color1 END,
+			color2 = CASE WHEN contact_cards.vcard_pristine THEN EXCLUDED.color2 ELSE contact_cards.color2 END,
+			data = CASE WHEN contact_cards.vcard_pristine THEN EXCLUDED.data ELSE contact_cards.data END,
+			avatar_path = COALESCE(contact_cards.avatar_path, EXCLUDED.avatar_path),
+			welcome_path = COALESCE(contact_cards.welcome_path, EXCLUDED.welcome_path),
 			original_vcard_path = COALESCE(EXCLUDED.original_vcard_path, contact_cards.original_vcard_path),
-			vcard_pristine = EXCLUDED.vcard_pristine,
+			source = 'legacy_import',
 			updated_at = now()
-		RETURNING `+cardSelectCols,
-		orgID, publicID, theme, color1, color2, data, wallet, avatarPath, welcomePath, vcardPath, vcardPristine)
-	c, err := scanCard(row)
+		RETURNING id`,
+		orgID, publicID, theme, color1, color2, data, wallet, avatarPath, welcomePath, vcardPath, vcardPristine).Scan(&id)
 	if err != nil {
 		return nil, err
 	}
-	return &c, nil
+	return s.GetCard(ctx, id)
 }
 
-func (s *Store) GetCard(ctx context.Context, cardID uuid.UUID) (*models.ContactCard, error) {
-	row := s.pool.QueryRow(ctx, `SELECT `+cardSelectCols+` FROM contact_cards WHERE id = $1`, cardID)
-	c, err := scanCard(row)
+func (s *Store) DirectorySearch(ctx context.Context, orgID uuid.UUID, q string, limit int) ([]models.ContactCard, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 100
+	}
+	rows, err := s.pool.Query(ctx, `SELECT `+cardSelectCols+cardFrom+`
+		WHERE c.organization_id = $1 AND c.deleted_at IS NULL AND c.disabled_at IS NULL AND (
+			$2 = '' OR c.data->>'firstname' ILIKE '%' || $2 || '%' OR c.data->>'lastname' ILIKE '%' || $2 || '%' OR
+			c.data->>'email' ILIKE '%' || $2 || '%' OR c.data->>'company' ILIKE '%' || $2 || '%' OR
+			c.data->>'job' ILIKE '%' || $2 || '%' OR c.slug ILIKE '%' || $2 || '%')
+		ORDER BY c.data->>'lastname', c.data->>'firstname' LIMIT $3`, orgID, strings.TrimSpace(q), limit)
 	if err != nil {
 		return nil, err
 	}
-	return &c, nil
+	return scanCards(rows)
 }
 
-var ErrForbidden = errors.New("interdit")
+func (s *Store) UserOwnsCardInOrg(ctx context.Context, userID, orgID uuid.UUID) (bool, error) {
+	var ok bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM contact_cards WHERE organization_id = $1 AND owner_user_id = $2 AND deleted_at IS NULL)`, orgID, userID).Scan(&ok)
+	return ok, err
+}
