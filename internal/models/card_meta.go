@@ -7,6 +7,11 @@ const (
 	ProfileProfessional CardProfile = "professional"
 )
 
+const (
+	LogoModeOrg  = "org"
+	LogoModeNone = "none"
+)
+
 // OrgBrand is the organisation template applied to member cards.
 type OrgBrand struct {
 	Theme       string `json:"theme,omitempty"`

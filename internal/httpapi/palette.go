@@ -19,7 +19,23 @@ import (
 
 // usesBrandLogo reports whether the card shows the organisation logo instead of its own.
 func usesBrandLogo(c *models.ContactCard, brand *models.OrgBrand) bool {
-	return brand != nil && brand.LogoURL != "" && (brand.LockLogo || c.LogoPath == nil || *c.LogoPath == "")
+	if brand == nil || brand.LogoURL == "" {
+		return false
+	}
+	if brand.LockLogo {
+		return true
+	}
+	if c.LogoPath != nil && *c.LogoPath != "" {
+		return false
+	}
+	if c.LogoMode == models.LogoModeNone {
+		return false
+	}
+	return true
+}
+
+func cardHasOwnLogo(c *models.ContactCard) bool {
+	return c.LogoPath != nil && *c.LogoPath != ""
 }
 
 // logoFiles returns the regular and dark-background logo files of the card:

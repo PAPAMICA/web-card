@@ -229,7 +229,23 @@ function ImageSlot({ card, kind, onCardChange, onUploaded }: { card: Card; kind:
   const [busy, setBusy] = useState(false)
   const [cropSource, setCropSource] = useState<Awaited<ReturnType<typeof loadImageFromFile>> | null>(null)
   const url = card.assets[kind]
-  const brandLogo = (kind === 'logo' || kind === 'logo_dark') && card.brand?.lock_logo && card.brand.logo_url
+  const logoLocked = (kind === 'logo' || kind === 'logo_dark') && Boolean(card.brand?.lock_logo && card.brand.logo_url)
+  const hasOwnLogo = Boolean(card.has_own_logo)
+  const showingOrgBrand =
+    kind === 'logo' && !hasOwnLogo && !logoLocked && card.logo_mode !== 'none' && Boolean(card.brand?.logo_url && url)
+  const showingNoLogo = kind === 'logo' && !hasOwnLogo && !logoLocked && card.logo_mode === 'none'
+  const orgLogoChoice = kind === 'logo' && !logoLocked && !hasOwnLogo
+
+  async function setLogoMode(mode: 'org' | 'none') {
+    setBusy(true)
+    try {
+      onCardChange(await api.put<Card>(`/cards/${card.id}`, { logo_mode: mode }))
+    } catch (e) {
+      toast(errMsg(e), 'danger')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function sendFile(f: File) {
     if (site && f.size > site.max_upload_bytes) {
@@ -308,18 +324,40 @@ function ImageSlot({ card, kind, onCardChange, onUploaded }: { card: Card; kind:
       <div className={cx('img-thumb', kind === 'banner' || kind === 'welcome' ? 'img-thumb-wide' : kind === 'avatar' ? 'img-thumb-round' : kind === 'logo_dark' ? 'img-thumb-logo img-thumb-dark' : 'img-thumb-logo')}>{url ? <img src={url} alt="" /> : <IconImage size={20} className="text-muted" />}</div>
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-2 text-sm font-medium">
-          {t('editor.images.' + kind)}
-          <Locked on={Boolean(brandLogo)} />
+          {showingOrgBrand
+            ? t('editor.images.orgLogoLabel')
+            : showingNoLogo
+              ? t('editor.images.noLogoLabel')
+              : t('editor.images.' + kind)}
+          <Locked on={logoLocked} />
         </p>
-        <p className="text-xs text-muted">{t('editor.images.' + kind + 'Hint')}</p>
+        <p className="text-xs text-muted">
+          {showingOrgBrand
+            ? t('editor.images.orgLogoHint')
+            : showingNoLogo
+              ? t('editor.images.noLogoHint')
+              : t('editor.images.' + kind + 'Hint')}
+        </p>
       </div>
-      {!brandLogo && (
-        <div className="flex shrink-0 gap-1">
+      {!logoLocked && (
+        <div className="flex shrink-0 flex-wrap justify-end gap-1">
+          {orgLogoChoice && showingOrgBrand && (
+            <Button variant="ghost" size="sm" onClick={() => void setLogoMode('none')} disabled={busy}>
+              {t('editor.images.useNoLogo')}
+            </Button>
+          )}
+          {orgLogoChoice && showingNoLogo && card.brand?.logo_url && (
+            <Button variant="ghost" size="sm" onClick={() => void setLogoMode('org')} disabled={busy}>
+              {t('editor.images.useOrgLogo')}
+            </Button>
+          )}
           <FileButton accept="image/png,image/jpeg,image/webp,image/gif" onFile={upload} loading={busy}>
             <IconUpload size={16} />
-            <span className="hidden sm:inline">{url ? t('editor.replace') : t('editor.upload')}</span>
+            <span className="hidden sm:inline">
+              {showingOrgBrand ? t('editor.images.uploadOwnLogo') : url ? t('editor.replace') : t('editor.upload')}
+            </span>
           </FileButton>
-          {url && (
+          {url && (kind !== 'logo' || hasOwnLogo) && (
             <Button variant="ghost" size="sm" onClick={remove} disabled={busy} aria-label={t('common.remove')}>
               <IconTrash size={16} />
             </Button>
@@ -353,7 +391,11 @@ function MediaSection({
     <div className="grid gap-4">
       <Panel title={t('editor.images.title')} description={t('editor.images.hint')}>
         <div className="grid gap-3">
-          {IMAGE_KINDS.filter((k) => k !== 'welcome' || legacy || card.assets.welcome).map((k) => (
+          {IMAGE_KINDS.filter((k) => {
+            if (k === 'welcome' && !(legacy || card.assets.welcome)) return false
+            if (k === 'logo_dark' && !card.has_own_logo) return false
+            return true
+          }).map((k) => (
             <ImageSlot key={k} card={card} kind={k} onCardChange={onCardChange} onUploaded={k === 'logo' ? onLogoUploaded : undefined} />
           ))}
         </div>
