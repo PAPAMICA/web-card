@@ -106,6 +106,7 @@ export type Card = {
   organization_id: string
   organization_name?: string
   public_id: string
+  public_path_id?: string
   has_original_vcard: boolean
   vcard_pristine: boolean
   slug?: string

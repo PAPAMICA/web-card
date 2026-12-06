@@ -24,8 +24,10 @@ func (s *Server) mountAPI(api chi.Router) {
 		a.Get("/me/export", s.handleExportAccount)
 
 		a.Get("/cards", s.handleMyCards)
+		a.Get("/cards/identifiers/check", s.handleCheckCardIdentifier)
 		a.Get("/cards/{cardID}", s.handleGetCard)
 		a.Put("/cards/{cardID}", s.handleUpdateCard)
+		a.Patch("/cards/{cardID}/identifiers", s.handlePatchCardIdentifiers)
 		a.Delete("/cards/{cardID}", s.handleDeleteCard)
 		a.Post("/cards/{cardID}/publish", s.handleSetCardPublished)
 		a.Post("/cards/{cardID}/duplicate", s.handleDuplicateCard)

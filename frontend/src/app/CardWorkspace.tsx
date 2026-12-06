@@ -92,8 +92,9 @@ export default function CardWorkspace({ admin }: { admin?: boolean }) {
     if (!draft || !card) return
     setSaving(true)
     setWalletErrors({})
+    const { slug: _omitSlug, ...rest } = draft
     const body = {
-      ...draft,
+      ...rest,
       data: normalizeClassicExtras(draft.data),
       wallet: normalizeWalletStyle(draft.wallet, draft.color1, draft.color2),
     }
@@ -180,7 +181,7 @@ export default function CardWorkspace({ admin }: { admin?: boolean }) {
       {current === 'nfc' && <NfcTab card={card} />}
       {current === 'embed' && <EmbedTab card={card} />}
       {current === 'analytics' && <CardAnalyticsTab card={card} />}
-      {current === 'settings' && <SettingsTab card={card} draft={draft} setDraft={setDraft} onChanged={reload} admin={admin} onDeleted={() => nav(admin ? '/admin/cards' : '/app/cards')} />}
+      {current === 'settings' && <SettingsTab card={card} setDraft={setDraft} onChanged={reload} admin={admin} onDeleted={() => nav(admin ? '/admin/cards' : '/app/cards')} />}
     </>
   )
 }

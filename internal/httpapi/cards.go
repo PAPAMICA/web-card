@@ -31,12 +31,13 @@ type cardAssets struct {
 
 type cardView struct {
 	*models.ContactCard
-	Data      carddata.Data          `json:"data"`
-	Wallet    models.WalletPassStyle `json:"wallet"`
-	URL       string                 `json:"url"`
-	Assets    cardAssets             `json:"assets"`
-	CanDelete bool                   `json:"can_delete"`
-	Brand     *models.OrgBrand       `json:"brand,omitempty"`
+	PublicPathID string                 `json:"public_path_id"`
+	Data         carddata.Data          `json:"data"`
+	Wallet       models.WalletPassStyle `json:"wallet"`
+	URL          string                 `json:"url"`
+	Assets       cardAssets             `json:"assets"`
+	CanDelete    bool                   `json:"can_delete"`
+	Brand        *models.OrgBrand       `json:"brand,omitempty"`
 }
 
 func fileURL(pathID, path string, ts time.Time) string {
@@ -95,13 +96,14 @@ func (s *Server) viewCard(r *http.Request, c *models.ContactCard, acc orgAccess)
 	brand := s.brandOf(r, c.OrganizationID)
 	d := carddata.Normalize(carddata.Parse(c.Data), s.readOriginal(c))
 	return cardView{
-		ContactCard: c,
-		Data:        d,
-		Wallet:      models.ParseWalletPassStyle(c.Wallet, c.Color1, c.Color2),
-		URL:         s.cardPublicURL(c),
-		Assets:      s.assetsOf(c, d, brand),
-		CanDelete:   acc.SuperAdmin || (!c.IsLegacy() && canEditCard(userFromCtx(r.Context()), acc, c)),
-		Brand:       brand,
+		ContactCard:  c,
+		PublicPathID: c.PublicPathID(),
+		Data:         d,
+		Wallet:       models.ParseWalletPassStyle(c.Wallet, c.Color1, c.Color2),
+		URL:          s.cardPublicURL(c),
+		Assets:       s.assetsOf(c, d, brand),
+		CanDelete:    acc.SuperAdmin || (!c.IsLegacy() && canEditCard(userFromCtx(r.Context()), acc, c)),
+		Brand:        brand,
 	}
 }
 
@@ -417,6 +419,19 @@ func (s *Server) applyCardUpdate(r *http.Request, c *models.ContactCard, in card
 	after := carddata.BuildVCard(carddata.Normalize(next, orig), carddata.VCardOptions{Original: orig, Now: now})
 	upd.KeepPristine = before == after
 	upd.Data, _ = json.Marshal(next)
+	newSlug := ""
+	if upd.Slug != nil {
+		newSlug = *upd.Slug
+	}
+	oldSlug := ""
+	if c.Slug != nil {
+		oldSlug = *c.Slug
+	}
+	if oldSlug != newSlug {
+		if err := s.store.RecordSlugAliasOnUpdate(r.Context(), c.ID, oldSlug, newSlug); err != nil {
+			return err
+		}
+	}
 	return s.store.UpdateCard(r.Context(), c.ID, upd)
 }
 

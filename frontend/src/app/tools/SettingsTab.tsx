@@ -1,9 +1,10 @@
-import { useState, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { IconCopy, IconDownload, IconRefresh, IconTrash } from '../../components/icons'
-import { SlugLinkEditor } from '../../components/SlugLinkEditor'
-import { AButton, Alert, Badge, Button, Modal, Panel, Select, Toggle, useConfirm, useErrorMessage, useToast } from '../../components/ui'
+import { CardIdentifierEditor, pathIdValid } from '../../components/CardIdentifierEditor'
+import { slugValid } from '../../components/SlugLinkEditor'
+import { CopyField, AButton, Alert, Badge, Button, Modal, Panel, Select, Toggle, useConfirm, useErrorMessage, useToast } from '../../components/ui'
 import { api } from '../../lib/api'
 import { useAsync } from '../../lib/hooks'
 import { formatDate, useSite } from '../../lib/site'
@@ -12,14 +13,12 @@ import type { Draft } from '../CardWorkspace'
 
 export function SettingsTab({
   card,
-  draft,
   setDraft,
   onChanged,
   onDeleted,
   admin,
 }: {
   card: Card
-  draft: Draft
   setDraft: Dispatch<SetStateAction<Draft | null>>
   onChanged: () => void
   onDeleted: () => void
@@ -34,12 +33,51 @@ export function SettingsTab({
   const [busy, setBusy] = useState('')
   const [transferOpen, setTransferOpen] = useState(false)
   const base = (site?.base_url ?? window.location.origin).replace(/\/$/, '')
+  const savedPath = card.public_path_id ?? card.public_id
+  const [pathId, setPathId] = useState(savedPath)
+  const [slugEdit, setSlugEdit] = useState(card.slug ?? '')
+
+  useEffect(() => {
+    setPathId(card.public_path_id ?? card.public_id)
+    setSlugEdit(card.slug ?? '')
+    setDraft((d) => (d ? { ...d, slug: card.slug ?? '' } : d))
+  }, [card.id, card.public_path_id, card.public_id, card.slug, setDraft])
+
+  const idDirty = useMemo(() => pathId !== savedPath || slugEdit !== (card.slug ?? ''), [pathId, savedPath, slugEdit, card.slug])
+  const customUrl = slugEdit ? `${base}/card/${slugEdit}` : ''
+  const permanentUrl = `${base}/${pathId}/`
 
   async function run(key: string, fn: () => Promise<unknown>, ok?: string) {
     setBusy(key)
     try {
       await fn()
       if (ok) toast(ok)
+      onChanged()
+    } catch (e) {
+      toast(errMsg(e), 'danger')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function applyIdentifiers() {
+    if (!pathIdValid(pathId)) {
+      toast(t('settings.publicPathInvalid'), 'danger')
+      return
+    }
+    if (slugEdit !== '' && !slugValid(slugEdit)) {
+      toast(t('settings.slugInvalid'), 'danger')
+      return
+    }
+    if (!(await confirm({ title: t('settings.identifierConfirmTitle'), message: t('settings.identifierConfirmText') }))) return
+    const body: { public_path_id?: string; slug?: string } = {}
+    if (pathId !== savedPath) body.public_path_id = pathId
+    if (slugEdit !== (card.slug ?? '')) body.slug = slugEdit
+    setBusy('ids')
+    try {
+      const updated = await api.patch<Card>(`/cards/${card.id}/identifiers`, body)
+      toast(t('settings.identifiersSaved'))
+      setDraft((d) => (d ? { ...d, slug: updated.slug ?? '' } : d))
       onChanged()
     } catch (e) {
       toast(errMsg(e), 'danger')
@@ -75,12 +113,17 @@ export function SettingsTab({
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Panel title={t('settings.link')} description={t('settings.linkHint')}>
-        <SlugLinkEditor
-          base={base}
-          publicId={card.public_id}
-          slug={draft.slug}
-          onSlugChange={(slug) => setDraft((d) => (d ? { ...d, slug } : d))}
-        />
+        <CardIdentifierEditor cardId={card.id} publicPathId={pathId} slug={slugEdit} onPublicPathIdChange={setPathId} onSlugChange={setSlugEdit} />
+        {customUrl ? <CopyField label={t('settings.customUrl')} value={customUrl} breakAll /> : <p className="text-sm text-muted">{t('settings.customUrlEmpty')}</p>}
+        <div className="grid gap-2">
+          <p className="text-sm text-muted">{t('settings.permanent')}</p>
+          <CopyField value={permanentUrl} breakAll />
+        </div>
+        {idDirty && (
+          <Button className="mt-2" onClick={applyIdentifiers} loading={busy === 'ids'}>
+            {t('settings.applyIdentifiers')}
+          </Button>
+        )}
       </Panel>
 
       <Panel title={t('settings.visibility')}>
@@ -100,7 +143,7 @@ export function SettingsTab({
           <dd>{formatDate(card.created_at, i18n.language)}</dd>
           <dt className="text-muted">{t('settings.updated')}</dt>
           <dd>{formatDate(card.updated_at, i18n.language, true)}</dd>
-          <dt className="text-muted">ID</dt>
+          <dt className="text-muted">{t('settings.storageId')}</dt>
           <dd className="break-all font-mono text-xs">{card.public_id}</dd>
         </dl>
       </Panel>

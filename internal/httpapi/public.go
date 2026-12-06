@@ -19,7 +19,6 @@ import (
 	"github.com/PAPAMICA/web-card/internal/carddata"
 	cmw "github.com/PAPAMICA/web-card/internal/middleware"
 	"github.com/PAPAMICA/web-card/internal/models"
-	"github.com/PAPAMICA/web-card/internal/publicid"
 	"github.com/PAPAMICA/web-card/internal/signature"
 	"github.com/PAPAMICA/web-card/internal/store"
 	"github.com/PAPAMICA/web-card/internal/vbackground"
@@ -33,16 +32,20 @@ type cardHandler func(http.ResponseWriter, *http.Request, *models.ContactCard)
 func (s *Server) withPublicID(h cardHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "publicID")
-		if _, reserved := store.ReservedPaths[strings.ToLower(id)]; (reserved && id != "template") || !publicid.Valid(id) {
+		if _, reserved := store.ReservedPaths[strings.ToLower(id)]; (reserved && id != "template") || !store.RoutablePublicSegment(id) {
 			s.handleNotFound(w, r)
 			return
 		}
-		c, err := s.store.ResolvePublicCard(r.Context(), id)
-		if err != nil || !c.Live() {
+		c, viaAlias, err := s.store.LookupPublicCard(r.Context(), id)
+		if err != nil || c == nil || !c.Live() {
 			if err != nil && !store.IsNoRows(err) {
 				s.log.Error("public card lookup", "id", id, "err", err)
 			}
 			s.handleNotFound(w, r)
+			return
+		}
+		if viaAlias || !strings.EqualFold(id, c.PublicPathID()) {
+			s.redirectPublicPath(w, r, id, c.PublicPathID())
 			return
 		}
 		h(w, r, c)
@@ -56,27 +59,63 @@ func (s *Server) withSlug(h cardHandler) http.HandlerFunc {
 			s.handleNotFound(w, r)
 			return
 		}
-		c, err := s.store.ResolvePublicCardBySlug(r.Context(), slug)
-		if err != nil || !c.Live() {
+		c, viaAlias, err := s.store.LookupPublicCardBySlug(r.Context(), slug)
+		if err != nil || c == nil || !c.Live() {
 			s.handleNotFound(w, r)
+			return
+		}
+		cur := ""
+		if c.Slug != nil {
+			cur = *c.Slug
+		}
+		if viaAlias || !strings.EqualFold(slug, cur) {
+			s.redirectSlugPath(w, r, slug, c)
 			return
 		}
 		h(w, r, c)
 	}
 }
 
+func (s *Server) redirectPublicPath(w http.ResponseWriter, r *http.Request, fromID, toID string) {
+	suffix := strings.TrimPrefix(r.URL.Path, "/"+fromID)
+	if suffix == r.URL.Path {
+		suffix = strings.TrimPrefix(r.URL.Path, "/"+strings.ToLower(fromID))
+	}
+	dest := "/" + toID + suffix
+	if r.URL.RawQuery != "" {
+		dest += "?" + r.URL.RawQuery
+	}
+	http.Redirect(w, r, dest, http.StatusMovedPermanently)
+}
+
+func (s *Server) redirectSlugPath(w http.ResponseWriter, r *http.Request, fromSlug string, c *models.ContactCard) {
+	var base string
+	if c.Slug != nil && *c.Slug != "" {
+		base = "/card/" + *c.Slug
+	} else {
+		base = "/" + c.PublicPathID() + "/"
+	}
+	suffix := strings.TrimPrefix(r.URL.Path, "/card/"+fromSlug)
+	dest := strings.TrimRight(base, "/") + suffix
+	if r.URL.RawQuery != "" {
+		dest += "?" + r.URL.RawQuery
+	}
+	http.Redirect(w, r, dest, http.StatusMovedPermanently)
+}
+
 // resolveRef accepts a public ID or a slug (public API).
 func (s *Server) resolveRef(r *http.Request, ref string) (*models.ContactCard, bool) {
+	ref = strings.TrimSpace(ref)
 	var c *models.ContactCard
 	var err error
-	if publicid.Valid(ref) {
-		c, err = s.store.ResolvePublicCard(r.Context(), ref)
+	if store.RoutablePublicSegment(ref) {
+		c, _, err = s.store.LookupPublicCard(r.Context(), ref)
 	} else if store.ValidateSlug(strings.ToLower(ref)) == nil && ref != "" {
-		c, err = s.store.ResolvePublicCardBySlug(r.Context(), strings.ToLower(ref))
+		c, _, err = s.store.LookupPublicCardBySlug(r.Context(), strings.ToLower(ref))
 	} else {
 		return nil, false
 	}
-	if err != nil || !c.Live() {
+	if err != nil || c == nil || !c.Live() {
 		return nil, false
 	}
 	return c, true
