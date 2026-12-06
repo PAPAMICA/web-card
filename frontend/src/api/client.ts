@@ -10,12 +10,16 @@ export type ContactCard = {
   id: string
   organization_id: string
   public_id: string
+  slug?: string | null
   theme: string
   color_mode: string
   color1: string
   color2: string
   data: Record<string, unknown>
   wallet?: Record<string, unknown>
+  profile?: string
+  font_family?: string
+  video_url?: string | null
   view_count: number
   download_count: number
 }
@@ -68,4 +72,32 @@ export const client = {
   adminSetPlan: (orgId: string, plan_id: string) =>
     api<unknown>(`/api/admin/orgs/${orgId}/plan`, { method: 'PATCH', body: JSON.stringify({ plan_id }) }),
   walletCapabilities: () => api<{ apple: boolean; google: boolean }>('/api/wallet/capabilities'),
+  orgAnalytics: (orgId: string) =>
+    api<{ views: number; vcard_saves: number; wallet_saves: number; leads: number }>(`/api/orgs/${orgId}/analytics`),
+  orgContacts: (orgId: string) => api<unknown[]>(`/api/orgs/${orgId}/contacts`),
+  orgBrand: (orgId: string) => api<Record<string, string>>(`/api/orgs/${orgId}/brand`),
+  setOrgBrand: (orgId: string, body: Record<string, string>) =>
+    api<unknown>(`/api/orgs/${orgId}/brand`, { method: 'PUT', body: JSON.stringify(body) }),
+  orgWebhook: (orgId: string) => api<{ url: string; secret: string }>(`/api/orgs/${orgId}/webhook`),
+  setOrgWebhook: (orgId: string, url: string, secret: string) =>
+    api<{ status: string }>(`/api/orgs/${orgId}/webhook`, { method: 'PUT', body: JSON.stringify({ url, secret }) }),
+  directory: (orgId: string, q: string) =>
+    api<ContactCard[]>(`/api/orgs/${orgId}/directory?q=${encodeURIComponent(q)}`),
+  importCardsCsv: async (orgId: string, file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    const res = await fetch(`/api/orgs/${orgId}/cards/import`, { method: 'POST', body: fd, credentials: 'include' })
+    if (!res.ok) throw new Error('import')
+    const j = (await res.json()) as { created: number }
+    return j.created
+  },
+  publicCardBySlug: async (slug: string) => {
+    const res = await fetch(`/card/${encodeURIComponent(slug)}/json_data.js`)
+    if (!res.ok) throw new Error('Fiche introuvable')
+    const text = await res.text()
+    const json = text.replace(/^json_data\s*=\s*/, '').replace(/;\s*$/, '')
+    return JSON.parse(json) as Record<string, unknown>
+  },
+  virtualBackgroundUrl: (cardId: string, theme = 'brand', qr = true) =>
+    `/api/cards/${cardId}/virtual-background.png?theme=${encodeURIComponent(theme)}&qr=${qr ? '1' : '0'}`,
 }

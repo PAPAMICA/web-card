@@ -57,6 +57,10 @@ type ContactCard struct {
 	Color2         string          `json:"color2"`
 	Data           json.RawMessage `json:"data"`
 	Wallet         json.RawMessage `json:"wallet"`
+	Profile        CardProfile     `json:"profile"`
+	OwnerUserID    *uuid.UUID      `json:"owner_user_id,omitempty"`
+	FontFamily     string          `json:"font_family"`
+	VideoURL       *string         `json:"video_url,omitempty"`
 	AvatarPath     *string         `json:"avatar_path,omitempty"`
 	WelcomePath    *string         `json:"welcome_path,omitempty"`
 	ViewCount      int64           `json:"view_count"`

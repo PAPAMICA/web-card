@@ -5,6 +5,8 @@ import { ChannelsEditor, parseChannels } from '../components/CardEditorSections'
 import { WelcomeEditor } from '../components/CardEditorSections'
 import { WalletEditor } from '../components/WalletEditor'
 import { parseWallet, type WalletStyle } from '../lib/wallet'
+import { SharePanel } from '../components/SharePanel'
+import { CARD_FONTS } from '../lib/fonts'
 import { client, type ContactCard } from '../api/client'
 
 const fields = [
@@ -66,6 +68,10 @@ export function CardEditor() {
       color2: card.color2,
       data: payload,
       wallet,
+      slug: card.slug ?? null,
+      profile: card.profile ?? 'professional',
+      font_family: card.font_family ?? 'system',
+      video_url: card.video_url ?? null,
     })
     setCard(updated)
     setData(updated.data ?? payload)
@@ -113,6 +119,43 @@ export function CardEditor() {
             <option value="dark">Sombre</option>
           </select>
         </label>
+        <label className="block text-sm">Profil
+          <select
+            className="mt-1 w-full rounded border px-2 py-1"
+            value={card.profile ?? 'professional'}
+            onChange={(e) => setCard({ ...card, profile: e.target.value })}
+          >
+            <option value="professional">Professionnel</option>
+            <option value="personal">Personnel</option>
+          </select>
+        </label>
+        <label className="block text-sm">Slug public (lien personnalisé)
+          <input
+            className="mt-1 w-full rounded border px-2 py-1 font-mono text-sm"
+            value={card.slug ?? ''}
+            onChange={(e) => setCard({ ...card, slug: e.target.value || null })}
+            placeholder="prenom-nom"
+          />
+        </label>
+        <label className="block text-sm">Police
+          <select
+            className="mt-1 w-full rounded border px-2 py-1"
+            value={card.font_family ?? 'system'}
+            onChange={(e) => setCard({ ...card, font_family: e.target.value })}
+          >
+            {CARD_FONTS.map((f) => (
+              <option key={f.id} value={f.id}>{f.label}</option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-sm">Vidéo de profil (URL)
+          <input
+            className="mt-1 w-full rounded border px-2 py-1"
+            value={card.video_url ?? ''}
+            onChange={(e) => setCard({ ...card, video_url: e.target.value || null })}
+            placeholder="https://…"
+          />
+        </label>
         <ColorPickers card={card} setCard={setCard} />
         <div className="flex flex-wrap gap-4 text-sm">
           <label>Avatar<input type="file" accept="image/*" onChange={(e) => e.target.files?.[0] && void upload('avatar', e.target.files[0])} /></label>
@@ -145,7 +188,12 @@ export function CardEditor() {
           <button type="submit" className="rounded bg-sky-600 px-4 py-2 text-white">Enregistrer</button>
           <Link className="rounded border px-4 py-2 text-sm" to={`/signatures?card=${card.public_id}`}>Signature</Link>
           <Link className="rounded border px-4 py-2 text-sm" to={`/qr?url=${encodeURIComponent(`/${card.public_id}/`)}`}>QR</Link>
+          <Link className="rounded border px-4 py-2 text-sm" to="/app/nfc">NFC</Link>
+          <a className="rounded border px-4 py-2 text-sm" href={client.virtualBackgroundUrl(card.id)} download>
+            Fond virtuel
+          </a>
         </div>
+        <SharePanel cardId={card.id} />
       </form>
       <div>
         <h2 className="mb-4 text-lg font-semibold">Aperçu</h2>

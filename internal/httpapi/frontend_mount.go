@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/PAPAMICA/web-card/internal/publicid"
+	"github.com/PAPAMICA/web-card/internal/store"
 )
 
 func (s *Server) mountFrontendStatic(r chi.Router) {
@@ -81,6 +82,24 @@ func (s *Server) publicIDGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "publicID")
 		if id == "" || !publicid.Valid(id) {
+			if s.staticFS != nil {
+				fileServer := http.FileServer(http.FS(s.staticFS))
+				s.serveStaticOrSPA(fileServer)(w, r)
+			} else if isSPARoute(r.URL.Path) {
+				s.serveIndexHTML(w, r)
+			} else {
+				http.NotFound(w, r)
+			}
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) slugGate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		slug := chi.URLParam(r, "slug")
+		if slug == "" || store.ValidateSlug(slug) != nil {
 			if s.staticFS != nil {
 				fileServer := http.FileServer(http.FS(s.staticFS))
 				s.serveStaticOrSPA(fileServer)(w, r)

@@ -1,0 +1,9 @@
+.embed-body {
+  margin: 0;
+}
+
+.embed-frame {
+  border: 0;
+  width: 100%;
+  min-height: 720px;
+}
