@@ -109,17 +109,19 @@ labels:
 
 Les en-têtes de sécurité (CSP, HSTS en https, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`) sont posés par l’application ; inutile de les dupliquer dans Traefik.
 
-### Méthodes HTTP bloquées par le proxy (correctif 2026-12)
+### Méthodes HTTP et WAF du proxy
 
-En production, le proxy frontal renvoie `403` (corps vide, sans les en-têtes de l’application) à **toute** requête `PUT`, `PATCH` ou `DELETE`, quel que soit le chemin. C’est probablement un middleware, un WAF ou un filtre de méthodes hérité de l’ancien site statique et resté attaché au routeur. L’enregistrement d’une carte échouait donc avec « Vous n’avez pas les droits nécessaires », pour tous les comptes.
+Le front envoie les modifications avec les méthodes natives `PUT`, `PATCH` et `DELETE`, que le WAF du proxy laisse passer. Le contrôle d’origine (CSRF) et les droits s’appliquent à toutes les méthodes non idempotentes.
 
-Vérification depuis n’importe quel poste (l’application répond `401` JSON, le proxy `403` vide) :
+Le mécanisme `X-HTTP-Method-Override` introduit par le correctif #4 est **supprimé** : le WAF (OWASP CRS, règle 920450, en-tête restreint) bloque cet en-tête, et l’application ne l’interprète plus (un `POST` portant cet en-tête reste un `POST`). Aucune configuration n’est à changer.
+
+Vérification (l’application répond `401` JSON ; un `403` vide viendrait du proxy) :
 
 ```bash
-curl -s -o /dev/null -w '%{http_code}\n' -X PUT https://web-card.fr/api/me   # 403 = bloqué par le proxy, 401 = OK
+curl -s -o /dev/null -w '%{http_code}\n' -X PUT https://web-card.fr/api/me   # attendu : 401
 ```
 
-Depuis ce correctif, le front envoie les modifications en `POST` avec l’en-tête `X-HTTP-Method-Override: PUT|PATCH|DELETE`, que l’application accepte uniquement sous `/api/` (le contrôle d’origine CSRF et les droits s’appliquent comme avant). L’application fonctionne donc même derrière ce filtre. Retirer le filtre du routeur `webcard` reste recommandé (clients API, outils tiers). Une réponse `403` sans corps JSON s’affiche désormais « Requête bloquée par le serveur frontal (proxy) », distincte d’un refus de droits.
+Une réponse `403` sans corps JSON s’affiche dans l’application « Requête bloquée par le serveur frontal (proxy) », distincte d’un refus de droits.
 
 ## 6. Checklist de recette
 
@@ -158,7 +160,7 @@ Uniquement des ajouts de colonnes nullables ou avec défaut et de nouvelles tabl
 - **Fonds visio** : générés dans le navigateur (aucune ressource externe), avec le QR configuré pour la carte ; le choix de modèle et d’options est enregistré par carte.
 - **Invitations** : e-mail HTML FR/EN (avec version texte, bouton, date d’expiration), renvoi, révocation ; le super-admin peut attribuer des cartes à un utilisateur existant ou à une nouvelle invitation (les cartes apparaissent à la première connexion). Actions tracées dans le journal d’audit.
 
-Nouvelles routes API : `GET /api/cards/{id}/palette`, `PUT /api/cards/{id}/qr-style`, `GET /api/cards/{id}/qr.{png,svg}`, `PUT /api/cards/{id}/virtual-background`, `POST /api/cards/{id}/design/unlink`, `/api/designs` (CRUD + `POST /{id}/apply`), `POST /api/admin/cards/assign`, `POST|DELETE /api/orgs/{id}/brand/logo?variant=dark`. Toutes passent aussi par `POST` + `X-HTTP-Method-Override` (proxy).
+Nouvelles routes API : `GET /api/cards/{id}/palette`, `PUT /api/cards/{id}/qr-style`, `GET /api/cards/{id}/qr.{png,svg}`, `PUT /api/cards/{id}/virtual-background`, `POST /api/cards/{id}/design/unlink`, `/api/designs` (CRUD + `POST /{id}/apply`), `POST /api/admin/cards/assign`, `POST|DELETE /api/orgs/{id}/brand/logo?variant=dark`.
 
 ### Déploiement
 
