@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 
 	xdraw "golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
@@ -34,6 +35,26 @@ var allowedMIME = map[string]bool{
 
 func PublicURL(publicID, filename string) string {
 	return fmt.Sprintf("/%s/assets/%s", publicID, filename)
+}
+
+// RemoveStoredCardFile deletes a card image file only when it lies under uploadDir/cards/.
+func RemoveStoredCardFile(uploadDir, storedPath string) {
+	if storedPath == "" || uploadDir == "" {
+		return
+	}
+	abs, err := filepath.Abs(storedPath)
+	if err != nil {
+		return
+	}
+	root, err := filepath.Abs(filepath.Join(uploadDir, "cards"))
+	if err != nil {
+		return
+	}
+	rel, err := filepath.Rel(root, abs)
+	if err != nil || strings.HasPrefix(rel, "..") {
+		return
+	}
+	_ = os.Remove(abs)
 }
 
 // SaveSafeImage decodes the upload, resizes it to maxDim and writes baseName.jpg

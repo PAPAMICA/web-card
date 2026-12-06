@@ -223,7 +223,7 @@ func (s *Server) publicCardJSON(r *http.Request, c *models.ContactCard) publicCa
 	for _, k := range privateDataKeys {
 		delete(d, k)
 	}
-	a := s.assetsOf(c, d, brand)
+	a := s.assetsOf(c, brand)
 	pathID := c.PublicPathID()
 	pc := publicCard{
 		PublicID: pathID, URL: s.cardPublicURL(c), Theme: c.Theme, ColorMode: c.ColorMode,
@@ -374,7 +374,7 @@ func (s *Server) handlePublicCardCSS(w http.ResponseWriter, r *http.Request, c *
 			welcomeSize = int(z * 2)
 		}
 	}
-	a := s.assetsOf(c, d, nil)
+	a := s.assetsOf(c, nil)
 	fab := "#ffffff"
 	if isColorLight(c2) {
 		fab = "#111111"

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/PAPAMICA/web-card/internal/models"
+	"github.com/PAPAMICA/web-card/internal/upload"
 )
 
 var ErrSlugDuplicate = errors.New("slug déjà utilisé")
@@ -221,6 +222,55 @@ func (s *Store) SetCardAsset(ctx context.Context, cardID uuid.UUID, kind string,
 	_, err := s.pool.Exec(ctx, `UPDATE contact_cards SET `+col+` = $2, data = jsonb_set(data, $3, to_jsonb($4::text))`+pristine+`, updated_at = now() WHERE id = $1`,
 		cardID, path, []string{key}, publicURL)
 	return err
+}
+
+var cardAssetDataKeys = map[string]string{
+	"avatar": "avatar", "welcome": "welcome_screen", "logo": "logo", "banner": "banner",
+}
+
+// DeleteCardAsset clears a stored image path, removes mirrored data keys and deletes the file when safe.
+func (s *Store) DeleteCardAsset(ctx context.Context, card *models.ContactCard, kind, uploadDir string) error {
+	col := map[string]string{"avatar": "avatar_path", "welcome": "welcome_path", "logo": "logo_path", "logo_dark": "logo_dark_path", "banner": "banner_path"}[kind]
+	if col == "" {
+		return errors.New("type d'image inconnu")
+	}
+	var oldPath *string
+	switch kind {
+	case "avatar":
+		oldPath = card.AvatarPath
+	case "welcome":
+		oldPath = card.WelcomePath
+	case "logo":
+		oldPath = card.LogoPath
+	case "logo_dark":
+		oldPath = card.LogoDarkPath
+	case "banner":
+		oldPath = card.BannerPath
+	}
+	key := cardAssetDataKeys[kind]
+	pristine := ""
+	if kind == "avatar" {
+		pristine = ", vcard_pristine = false"
+	}
+	if key != "" {
+		_, err := s.pool.Exec(ctx, `UPDATE contact_cards SET `+col+` = NULL, data = data - $2`+pristine+`, updated_at = now() WHERE id = $1`, card.ID, key)
+		if err != nil {
+			return err
+		}
+		_, _ = s.pool.Exec(ctx, `
+			UPDATE contact_cards SET data = jsonb_set(
+				data, '{legacy_import_extras}', COALESCE(data->'legacy_import_extras', '{}'::jsonb) - $2)
+			WHERE id = $1 AND data ? 'legacy_import_extras'`, card.ID, key)
+	} else {
+		_, err := s.pool.Exec(ctx, `UPDATE contact_cards SET `+col+` = NULL, updated_at = now() WHERE id = $1`, card.ID)
+		if err != nil {
+			return err
+		}
+	}
+	if oldPath != nil && *oldPath != "" {
+		upload.RemoveStoredCardFile(uploadDir, *oldPath)
+	}
+	return nil
 }
 
 func (s *Store) SetCardDisabled(ctx context.Context, cardID uuid.UUID, disabled bool) error {

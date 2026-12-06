@@ -581,6 +581,8 @@ const frBase = {
     replace: 'Remplacer',
     imageSaved: 'Image enregistrée',
     removeImage: 'Retirer cette image ?',
+    removeImageText: '« {{label}} » sera retirée de la carte. Cette action est irréversible.',
+    imageRemoved: 'Image retirée',
     avatarCrop: {
       title: 'Recadrer la photo de profil',
       hint: 'Ajustez le cadrage carré : faites glisser l’image, zoomez, puis validez. L’aperçu rond correspond à l’affichage sur la carte.',

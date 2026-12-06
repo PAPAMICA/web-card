@@ -10,7 +10,7 @@ import (
 )
 
 func (s *Server) signatureAssets(c *models.ContactCard, d carddata.Data, brand *models.OrgBrand) signature.Assets {
-	a := s.assetsOf(c, d, brand)
+	a := s.assetsOf(c, brand)
 	v := c.UpdatedAt.Unix()
 	pid := c.PublicPathID()
 	pub := strings.TrimRight(s.cfg.PublicBaseURL, "/")

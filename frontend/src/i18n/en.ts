@@ -582,6 +582,8 @@ const enBase = {
     replace: 'Replace',
     imageSaved: 'Image saved',
     removeImage: 'Remove this image?',
+    removeImageText: '"{{label}}" will be removed from this card. This cannot be undone.',
+    imageRemoved: 'Image removed',
     avatarCrop: {
       title: 'Crop profile photo',
       hint: 'Adjust the square frame: drag to reposition, zoom in or out, then confirm. The round preview matches how the avatar appears on the card.',
