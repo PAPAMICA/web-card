@@ -146,20 +146,25 @@ func TestDeleteCardImages(t *testing.T) {
 		}
 	}
 	// Stale editor draft must not resurrect a removed logo via PUT.
+	expect(t, e.do("POST", base+"/images/logo", fileUpload(t, "l.png", pngOf(t, color.NRGBA{10, 10, 10, 255}, 20, 20)), as), 200, "upload logo again")
+	var full map[string]interface{}
+	decode(t, e.do("GET", base, nil, as), &full)
+	data, _ := full["data"].(map[string]interface{})
+	if data == nil {
+		data = map[string]interface{}{}
+	}
+	data["logo"] = "/evil/assets/logo.png"
+	payload := map[string]interface{}{
+		"label": full["label"], "theme": full["theme"], "color_mode": full["color_mode"],
+		"color1": "#123456", "color2": "#654321", "font_family": full["font_family"],
+		"profile": full["profile"], "data": data, "wallet": full["wallet"], "slug": "", "video_url": "",
+	}
+	expect(t, e.do("DELETE", base+"/images/logo", nil, as), 200, "delete logo before stale save")
+	expect(t, e.do("PUT", base, payload, as), 200, "save stale draft")
 	var view struct {
 		Assets cardAssets             `json:"assets"`
 		Data   map[string]interface{} `json:"data"`
 	}
-	decode(t, e.do("GET", base, nil, as), &view)
-	expect(t, e.do("POST", base+"/images/logo", fileUpload(t, "l.png", pngOf(t, color.NRGBA{10, 10, 10, 255}, 20, 20)), as), 200, "upload logo again")
-	decode(t, e.do("GET", base, nil, as), &view)
-	view.Data["logo"] = "/evil/assets/logo.png"
-	payload := map[string]interface{}{
-		"label": card.Label, "theme": card.Theme, "color_mode": "light", "color1": card.Color1, "color2": card.Color2,
-		"font_family": card.FontFamily, "profile": card.Profile, "data": view.Data, "wallet": map[string]string{}, "slug": "", "video_url": "",
-	}
-	expect(t, e.do("DELETE", base+"/images/logo", nil, as), 200, "delete logo before stale save")
-	expect(t, e.do("PUT", base, payload, as), 200, "save stale draft")
 	decode(t, e.do("GET", base, nil, as), &view)
 	if view.Assets.Logo != "" {
 		t.Fatalf("stale data.logo must not restore asset: %+v", view.Assets)
