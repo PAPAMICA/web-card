@@ -16,6 +16,16 @@ export function cardToSignatureData(card: CardLike) {
   }
 }
 
+function allowedHref(href: string): boolean {
+  const h = href.trim().toLowerCase()
+  return (
+    h.startsWith('https://') ||
+    h.startsWith('http://') ||
+    h.startsWith('mailto:') ||
+    h.startsWith('tel:')
+  )
+}
+
 function escapeHtml(s: string): string {
   return s
     .replaceAll('&', '&amp;')
@@ -41,15 +51,17 @@ export function buildSignatureHtml(card: CardLike, options: {
   const color = escapeHtml(options.color)
 
   const link = (href: string, label: string) => {
+    if (!href || !allowedHref(href)) return escapeHtml(label)
     const safeHref = escapeHtml(href)
     const safeLabel = escapeHtml(label)
-    return href ? `<a href="${safeHref}" style="color:${color};text-decoration:none;">${safeLabel}</a>` : ''
+    return `<a href="${safeHref}" style="color:${color};text-decoration:none;">${safeLabel}</a>`
   }
 
-  const cardLink = options.cardUrl ? link(options.cardUrl, 'Carte web') : ''
-  const photo = options.photoUrl
-    ? `<img src="${options.photoUrl}" alt="" width="72" height="72" style="border-radius:50%;display:block;" />`
-    : ''
+  const cardLink = options.cardUrl && allowedHref(options.cardUrl) ? link(options.cardUrl, 'Carte web') : ''
+  const photo =
+    options.photoUrl && allowedHref(options.photoUrl)
+      ? `<img src="${escapeHtml(options.photoUrl)}" alt="" width="72" height="72" style="border-radius:50%;display:block;" />`
+      : ''
 
   if (options.template === 'wide') {
     return `<table cellpadding="0" cellspacing="0" border="0" style="font-family:Arial,sans-serif;font-size:14px;color:#333;">

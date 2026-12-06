@@ -34,6 +34,7 @@ services:
       LEGACY_STATIC_ROOT: /app/legacy-static
     volumes:
       - uploads:/app/uploads
+      - ${LEGACY_STATIC_HOST_PATH:-./deploy/legacy-static}:/app/legacy-static:ro
     depends_on:
       db:
         condition: service_healthy

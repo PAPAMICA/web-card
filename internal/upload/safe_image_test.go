@@ -17,6 +17,18 @@ func TestSaveSafeImageRejectsNonImage(t *testing.T) {
 	}
 }
 
+func TestSaveSafeImageRejectsHugeDimensions(t *testing.T) {
+	var buf bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, maxImageDim+1, 10))
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	_, err := SaveSafeImage(bytes.NewReader(buf.Bytes()), t.TempDir(), "x", 100)
+	if err == nil {
+		t.Fatal("expected dimension error")
+	}
+}
+
 func TestSaveSafeImagePNG(t *testing.T) {
 	var buf bytes.Buffer
 	img := image.NewRGBA(image.Rect(0, 0, 4, 4))

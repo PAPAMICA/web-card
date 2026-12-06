@@ -33,7 +33,8 @@ func TestInvitationRoleInvalid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	admin, err := st.CreateUser(ctx, "admin@test", "admin@test")
+	adminEmail := "admin-" + uuid.NewString() + "@test"
+	admin, err := st.CreateUser(ctx, adminEmail, adminEmail)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,11 +14,20 @@ func TrustedProxyRealIP(trusted []string) func(http.Handler) http.Handler {
 	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			peer := strings.TrimSpace(strings.Split(r.RemoteAddr, ":")[0])
-			if _, ok := set[peer]; ok {
+			peerHost, _, err := net.SplitHostPort(r.RemoteAddr)
+			if err != nil {
+				peerHost = strings.TrimSpace(r.RemoteAddr)
+			}
+			peerHost = strings.TrimSpace(peerHost)
+			if _, ok := set[peerHost]; ok {
 				if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
 					parts := strings.Split(xff, ",")
-					r.RemoteAddr = strings.TrimSpace(parts[0]) + ":0"
+					clientHost := strings.TrimSpace(parts[0])
+					if strings.Contains(clientHost, ":") {
+						r.RemoteAddr = "[" + clientHost + "]:0"
+					} else {
+						r.RemoteAddr = clientHost + ":0"
+					}
 				}
 			}
 			next.ServeHTTP(w, r)

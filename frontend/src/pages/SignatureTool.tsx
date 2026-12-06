@@ -38,6 +38,32 @@ export function SignatureTool() {
     [cardData, template, color, cardUrl, photoUrl],
   )
 
+  const [previewSrc, setPreviewSrc] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+    void fetch('/api/tools/signature-preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ html }),
+    })
+      .then((r) => r.blob())
+      .then((blob) => {
+        if (cancelled) return
+        const url = URL.createObjectURL(blob)
+        setPreviewSrc((prev) => {
+          if (prev) URL.revokeObjectURL(prev)
+          return url
+        })
+      })
+      .catch(() => {
+        if (!cancelled) setPreviewSrc('')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [html])
+
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
       <Link to="/" className="text-sm text-sky-700">← Accueil</Link>
@@ -56,7 +82,7 @@ export function SignatureTool() {
       <label className="mt-4 block text-sm">Lien carte web
         <input className="mt-1 w-full rounded border px-2 py-1" value={cardUrl} onChange={(e) => setCardUrl(e.target.value)} />
       </label>
-      <iframe className="mt-6 h-64 w-full rounded border bg-white" title="Aperçu signature" srcDoc={html} />
+      <iframe className="mt-6 h-64 w-full rounded border bg-white" title="Aperçu signature" sandbox="" src={previewSrc || undefined} />
       <SignatureActions html={html} />
     </div>
   )

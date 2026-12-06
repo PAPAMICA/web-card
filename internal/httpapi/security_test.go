@@ -3,6 +3,7 @@ package httpapi
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -11,10 +12,12 @@ import (
 
 func testServer(t *testing.T) *Server {
 	t.Helper()
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "proxy.pac"), []byte("function FindProxyForURL(){return \"DIRECT\";}"), 0o644)
 	cfg := config.Config{
 		PublicBaseURL:       "http://localhost:8080",
 		SessionSecret:       "01234567890123456789012345678901",
-		LegacyStaticRoot:    filepath.Join("..", "..", "legacy-static"),
+		LegacyStaticRoot:    dir,
 		APIMaxBodyBytes:     1 << 20,
 		FrameAncestorsEmbed: "*",
 	}

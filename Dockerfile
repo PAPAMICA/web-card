@@ -17,11 +17,13 @@ RUN CGO_ENABLED=0 go build -o /webcard ./cmd/webcard
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/* \
-  && useradd -r -u 10001 webcard
+  && useradd -r -u 10001 webcard \
+  && mkdir -p /app/uploads /app/legacy-static \
+  && chown -R webcard:webcard /app/uploads /app/legacy-static
 WORKDIR /app
 COPY --from=backend-build /webcard /app/webcard
 COPY migrations /app/migrations
-COPY legacy-static /app/legacy-static
+COPY legacy-static/README.md /app/legacy-static/README.md
 ENV MIGRATIONS_DIR=/app/migrations
 ENV WEB_DIST=/app/frontend/dist
 ENV LEGACY_STATIC_ROOT=/app/legacy-static

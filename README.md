@@ -98,6 +98,8 @@ docker compose --env-file .env up --build
 
 Service `app` : port 8080, volume `uploads` pour les médias.
 
+Fichiers legacy ops (`proxy.pac`, `sign.html`) : ne pas les committer ; monter un volume lecture seule sur `/app/legacy-static` (voir `legacy-static/README.md` et variable `LEGACY_STATIC_HOST_PATH` dans `docker-compose.yml`, défaut `./deploy/legacy-static`).
+
 ## Déploiement derrière Traefik
 
 Exemple de labels (à adapter) :

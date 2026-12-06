@@ -15,6 +15,8 @@ import (
 	"golang.org/x/image/draw"
 )
 
+const maxImageDim = 4096
+
 var allowedMIME = map[string]string{
 	"image/jpeg": ".jpg",
 	"image/png":  ".png",
@@ -37,6 +39,13 @@ func SaveSafeImage(r io.Reader, destDir, baseName string, maxDim int) (finalPath
 	ext, ok := allowedMIME[contentType]
 	if !ok {
 		return "", fmt.Errorf("type de fichier non autorisé")
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return "", fmt.Errorf("image non décodable")
+	}
+	if cfg.Width > maxImageDim || cfg.Height > maxImageDim {
+		return "", fmt.Errorf("dimensions image trop grandes")
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {

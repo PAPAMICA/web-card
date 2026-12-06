@@ -71,6 +71,7 @@ func (s *Server) Router() http.Handler {
 		api.Use(cmw.LimitBody(s.cfg.APIMaxBodyBytes))
 		api.Post("/auth/magic-link", s.handleMagicLinkRequest)
 		api.Post("/auth/logout", s.handleLogout)
+		api.Post("/tools/signature-preview", s.handleSignaturePreview)
 		api.With(s.requireAuth).Get("/me", s.handleMe)
 
 		api.With(s.requireAuth).Get("/orgs", s.handleListOrgs)
@@ -97,38 +98,22 @@ func (s *Server) Router() http.Handler {
 		r.Handle("/legacy/*", http.StripPrefix("/legacy/", http.FileServer(legacy)))
 	}
 
-	pub := "/{publicID}"
-	r.Get(pub+"/vcard.vcf", s.handlePublicVCard)
-	r.Get(pub+"/card.css", s.handlePublicCardCSS)
-	r.Get(pub+"/json_data.js", s.handlePublicJSONData)
-	r.Get(pub+"/wallet.pkpass", s.handlePublicApplePass)
-	r.Get(pub+"/wallet/google", s.handlePublicGoogleWallet)
-	r.Get(pub+"/assets/*", s.handlePublicAssets)
-	r.Get(pub, s.handlePublicCardRedirect)
-	r.Get(pub+"/*", s.handlePublicCardRedirect)
+	s.mountFrontendStatic(r)
 
-	if s.staticFS != nil {
-		fileServer := http.FileServer(http.FS(s.staticFS))
-		r.Get("/*", func(w http.ResponseWriter, r *http.Request) {
-			p := r.URL.Path
-			if _, err := fs.Stat(s.staticFS, strings.TrimPrefix(p, "/")); err == nil {
-				fileServer.ServeHTTP(w, r)
-				return
-			}
-			if !isSPARoute(p) {
-				http.NotFound(w, r)
-				return
-			}
-			if f, err := s.staticFS.Open("index.html"); err == nil {
-				defer f.Close()
-				st, _ := f.Stat()
-				w.Header().Set("Content-Type", "text/html; charset=utf-8")
-				http.ServeContent(w, r, "index.html", st.ModTime(), f.(io.ReadSeeker))
-				return
-			}
-			http.NotFound(w, r)
-		})
-	}
+	r.Group(func(cr chi.Router) {
+		cr.Use(s.publicIDGate)
+		pub := "/{publicID}"
+		cr.Get(pub+"/vcard.vcf", s.handlePublicVCard)
+		cr.Get(pub+"/card.css", s.handlePublicCardCSS)
+		cr.Get(pub+"/json_data.js", s.handlePublicJSONData)
+		cr.Get(pub+"/wallet.pkpass", s.handlePublicApplePass)
+		cr.Get(pub+"/wallet/google", s.handlePublicGoogleWallet)
+		cr.Get(pub+"/assets/*", s.handlePublicAssets)
+		cr.Get(pub, s.handlePublicCardRedirect)
+		cr.Get(pub+"/*", s.handlePublicCardRedirect)
+	})
+
+	s.mountFrontendSPAFallback(r)
 
 	return r
 }
@@ -324,6 +309,10 @@ func (s *Server) handleUpdateCard(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if err := validateCardColors(body.Theme, body.Color1, body.Color2, body.Data); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
 	if err := s.store.UpdateCard(r.Context(), cardID, body.Theme, body.ColorMode, body.Color1, body.Color2, body.Data, body.Wallet, body.Slug); err != nil {
 		if errors.Is(err, store.ErrSlugDuplicate) {
 			writeJSON(w, http.StatusConflict, map[string]string{"error": "slug déjà utilisé"})
@@ -495,7 +484,7 @@ func (s *Server) handleAdminCards(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) resolvePublicCard(r *http.Request) (*models.ContactCard, bool) {
 	idStr := chi.URLParam(r, "publicID")
-	if idStr == "" || !publicid.Valid(idStr) {
+	if idStr == "" || !publicid.Valid(idStr) || s.store == nil {
 		return nil, false
 	}
 	c, err := s.store.GetCardByPublicID(r.Context(), idStr)
