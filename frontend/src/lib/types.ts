@@ -6,9 +6,15 @@ export type User = {
   display_name: string
   is_super_admin: boolean
   locale: string
+  notify_lead_emails: boolean
   disabled_at?: string
   last_login_at?: string
   created_at: string
+}
+
+export type ContactSummary = {
+  total: number
+  unseen: number
 }
 
 export type Organization = {

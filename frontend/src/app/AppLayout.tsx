@@ -27,7 +27,7 @@ import { cx } from '../components/ui'
 import { setLang, type Lang } from '../i18n'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import type { GlobalStats } from '../lib/types'
+import type { ContactSummary, GlobalStats } from '../lib/types'
 
 export default function AppLayout({ admin }: { admin?: boolean }) {
   const { t, i18n } = useTranslation()
@@ -35,6 +35,7 @@ export default function AppLayout({ admin }: { admin?: boolean }) {
   const loc = useLocation()
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState<{ requests: number; messages: number }>({ requests: 0, messages: 0 })
+  const [contactsNav, setContactsNav] = useState<ContactSummary>({ total: 0, unseen: 0 })
   useEffect(() => setOpen(false), [loc.pathname])
   useEffect(() => {
     if (!me?.user.is_super_admin) return
@@ -43,6 +44,13 @@ export default function AppLayout({ admin }: { admin?: boolean }) {
       .then((r) => setPending({ requests: r.stats.pending_access_requests, messages: r.stats.new_messages }))
       .catch(() => {})
   }, [me?.user.is_super_admin, loc.pathname])
+  useEffect(() => {
+    if (admin || !org?.id) return
+    api
+      .get<ContactSummary>(`/orgs/${org.id}/contacts/summary`)
+      .then(setContactsNav)
+      .catch(() => setContactsNav({ total: 0, unseen: 0 }))
+  }, [admin, org?.id, loc.pathname])
 
   if (!me) return null
   const user = me.user
@@ -63,7 +71,12 @@ export default function AppLayout({ admin }: { admin?: boolean }) {
         { to: '/app', end: true, label: t('app.nav.dashboard'), icon: IconHome },
         { to: '/app/cards', label: t('app.nav.cards'), icon: IconCard },
         { to: '/app/designs', label: t('app.nav.designs'), icon: IconPalette },
-        { to: '/app/leads', label: t('app.nav.leads'), icon: IconInbox },
+        {
+          to: '/app/leads',
+          label: t('app.nav.leads'),
+          icon: IconInbox,
+          contactBadge: contactsNav,
+        },
         { to: '/app/analytics', label: t('app.nav.analytics'), icon: IconChart },
         { to: '/app/directory', label: t('app.nav.directory'), icon: IconSearch },
         { to: '/app/organization', label: t('app.nav.organization'), icon: IconBuilding },
@@ -100,6 +113,12 @@ export default function AppLayout({ admin }: { admin?: boolean }) {
             <it.icon size={18} />
             <span className="flex-1">{it.label}</span>
             {'badge' in it && it.badge ? <span className="badge badge-danger">{it.badge}</span> : null}
+            {'contactBadge' in it && it.contactBadge && it.contactBadge.total > 0 ? (
+              <span className="flex items-center gap-1">
+                <span className="badge badge-neutral">{it.contactBadge.total}</span>
+                {it.contactBadge.unseen > 0 ? <span className="badge badge-new">{t('app.nav.contactsNew')}</span> : null}
+              </span>
+            ) : null}
           </NavLink>
         ))}
         {user.is_super_admin && (
@@ -137,7 +156,7 @@ export default function AppLayout({ admin }: { admin?: boolean }) {
                 className={cx('btn btn-sm', i18n.language === l ? 'btn-subtle' : 'btn-ghost')}
                 onClick={() => {
                   setLang(l)
-                  void api.put('/me', { display_name: user.display_name, locale: l }).catch(() => {})
+                  void api.put('/me', { display_name: user.display_name, locale: l, notify_lead_emails: user.notify_lead_emails }).catch(() => {})
                 }}
               >
                 {l.toUpperCase()}

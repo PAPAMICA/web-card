@@ -359,6 +359,13 @@
     background: var(--color-brand-100);
     color: var(--color-brand-800);
   }
+  .badge-new {
+    background: var(--color-badge-new-bg);
+    color: var(--color-badge-new-fg);
+    font-size: 0.62rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
   .alert {
     display: flex;
     align-items: center;

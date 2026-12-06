@@ -19,8 +19,9 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 	u := userFromCtx(r.Context())
 	var body struct {
-		DisplayName string `json:"display_name"`
-		Locale      string `json:"locale"`
+		DisplayName      string `json:"display_name"`
+		Locale           string `json:"locale"`
+		NotifyLeadEmails *bool  `json:"notify_lead_emails"`
 	}
 	if err := readJSON(r, &body); err != nil {
 		badRequest(w, "requête invalide")
@@ -29,7 +30,11 @@ func (s *Server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 	if body.Locale != "en" {
 		body.Locale = "fr"
 	}
-	if err := s.store.UpdateUserProfile(r.Context(), u.ID, trimLen(body.DisplayName, 120), body.Locale); err != nil {
+	notify := u.NotifyLeadEmails
+	if body.NotifyLeadEmails != nil {
+		notify = *body.NotifyLeadEmails
+	}
+	if err := s.store.UpdateUserProfile(r.Context(), u.ID, trimLen(body.DisplayName, 120), body.Locale, notify); err != nil {
 		s.internalError(w, r, err)
 		return
 	}

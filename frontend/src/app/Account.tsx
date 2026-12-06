@@ -26,6 +26,7 @@ export default function Account() {
   useDocumentTitle(t('app.nav.account') + ' · WebCard')
   const [name, setName] = useState(me?.user.display_name ?? '')
   const [locale, setLocale] = useState<Lang>((me?.user.locale as Lang) || 'fr')
+  const [notifyLeads, setNotifyLeads] = useState(me?.user.notify_lead_emails !== false)
   const [uiTheme, setUiThemeState] = useState<UiTheme>(readStoredUiTheme)
   const [busy, setBusy] = useState(false)
   const sessions = useAsync(() => api.get<Session[]>('/me/sessions'), [])
@@ -35,7 +36,7 @@ export default function Account() {
   async function save() {
     setBusy(true)
     try {
-      await api.put('/me', { display_name: name, locale })
+      await api.put('/me', { display_name: name, locale, notify_lead_emails: notifyLeads })
       setLang(locale)
       await refresh()
       toast(t('common.saved'))
@@ -72,6 +73,13 @@ export default function Account() {
                 { value: 'en', label: 'English' },
               ]}
             />
+            <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-3">
+              <input type="checkbox" className="mt-1 accent-brand-600" checked={notifyLeads} onChange={(e) => setNotifyLeads(e.target.checked)} />
+              <span>
+                <span className="block text-sm font-medium">{t('account.notifyLeads')}</span>
+                <span className="mt-0.5 block text-xs text-muted">{t('account.notifyLeadsHint')}</span>
+              </span>
+            </label>
             <div className="field">
               <span className="field-label">{t('account.theme')}</span>
               <p className="field-hint">{t('account.themeHint')}</p>

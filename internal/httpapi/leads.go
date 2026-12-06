@@ -16,6 +16,7 @@ import (
 	"github.com/PAPAMICA/web-card/internal/crypto"
 	cmw "github.com/PAPAMICA/web-card/internal/middleware"
 	"github.com/PAPAMICA/web-card/internal/models"
+	"github.com/PAPAMICA/web-card/internal/store"
 	"github.com/PAPAMICA/web-card/internal/vcard"
 	"github.com/PAPAMICA/web-card/internal/webhook"
 )
@@ -120,20 +121,36 @@ func (s *Server) notifyLead(c *models.ContactCard, d carddata.Data, payload map[
 	if c.OwnerEmail == "" {
 		return
 	}
-	var lines []string
-	for _, k := range []string{"name", "email", "phone", "company", "job", "message"} {
-		if v, ok := payload[k].(string); ok {
-			lines = append(lines, k+" : "+v)
+	go func() {
+		ctx, cancel := contextTimeout(15 * time.Second)
+		defer cancel()
+		lang := "fr"
+		notify := true
+		if c.OwnerUserID != nil {
+			owner, err := s.store.GetUserByID(ctx, *c.OwnerUserID)
+			if err != nil {
+				s.log.Warn("notification contact : propriétaire introuvable", "card", c.ID, "err", err)
+			} else {
+				if owner.Locale == "en" {
+					lang = "en"
+				}
+				notify = owner.NotifyLeadEmails
+			}
 		}
-	}
-	name := carddata.DisplayName(d)
-	s.sendMail(auth.Message{
-		To:      c.OwnerEmail,
-		Subject: "Nouveau contact reçu via votre carte " + name,
-		HTML:    s.emailLayout("fr", "Nouveau contact", "Une personne vous a laissé ses coordonnées depuis votre carte WebCard :\n\n"+strings.Join(lines, "\n"), "Voir mes contacts", s.cfg.PublicBaseURL+"/app/leads", "Vous recevez ce message car le formulaire de contact est activé sur votre carte."),
-		Text:    strings.Join(lines, "\n"),
-		ReplyTo: func() string { e, _ := payload["email"].(string); return e }(),
-	}, "lead_notification")
+		if !notify {
+			return
+		}
+		name := carddata.DisplayName(d)
+		m := s.leadNotificationMail(lang, name, payload, time.Now())
+		replyTo, _ := payload["email"].(string)
+		s.sendMail(auth.Message{
+			To:      c.OwnerEmail,
+			Subject: tr(lang, "Nouveau contact reçu via votre carte "+name, "New contact received via your card "+name),
+			HTML:    m.HTML(),
+			Text:    m.Text(),
+			ReplyTo: replyTo,
+		}, "lead_notification")
+	}()
 }
 
 func (s *Server) dispatchWebhook(orgID uuid.UUID, event string, payload map[string]interface{}) {
@@ -213,9 +230,34 @@ func (s *Server) listContacts(w http.ResponseWriter, r *http.Request) (uuid.UUID
 }
 
 func (s *Server) handleListContacts(w http.ResponseWriter, r *http.Request) {
-	if _, list, ok := s.listContacts(w, r); ok {
-		writeJSON(w, http.StatusOK, list)
+	orgID, list, ok := s.listContacts(w, r)
+	if !ok {
+		return
 	}
+	u := userFromCtx(r.Context())
+	if err := s.store.MarkContactsSeen(r.Context(), orgID, u.ID); err != nil && !store.IsNoRows(err) {
+		s.log.Warn("contacts vus", "org", orgID, "user", u.ID, "err", err)
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+func (s *Server) handleContactSummary(w http.ResponseWriter, r *http.Request) {
+	orgID, acc, ok := s.loadOrg(w, r, nil)
+	if !ok {
+		return
+	}
+	scope, err := s.contactScope(r, orgID, acc)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	u := userFromCtx(r.Context())
+	sum, err := s.store.ContactSummary(r.Context(), orgID, u.ID, scope)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, sum)
 }
 
 func (s *Server) contactAllowed(w http.ResponseWriter, r *http.Request) (uuid.UUID, uuid.UUID, bool) {

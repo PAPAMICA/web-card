@@ -41,11 +41,11 @@ func normalizeEmail(e string) string {
 	return strings.ToLower(strings.TrimSpace(e))
 }
 
-const userCols = `id, email, display_name, is_super_admin, locale, disabled_at, last_login_at, created_at`
+const userCols = `id, email, display_name, is_super_admin, locale, notify_lead_emails, disabled_at, last_login_at, created_at`
 
 func scanUser(row pgx.Row) (*models.User, error) {
 	var u models.User
-	if err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &u.IsSuperAdmin, &u.Locale, &u.DisabledAt, &u.LastLoginAt, &u.CreatedAt); err != nil {
+	if err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &u.IsSuperAdmin, &u.Locale, &u.NotifyLeadEmails, &u.DisabledAt, &u.LastLoginAt, &u.CreatedAt); err != nil {
 		return nil, err
 	}
 	return &u, nil
@@ -90,8 +90,8 @@ func (s *Store) EnsureUser(ctx context.Context, email, displayName string) (*mod
 	return u, err == nil, err
 }
 
-func (s *Store) UpdateUserProfile(ctx context.Context, id uuid.UUID, displayName, locale string) error {
-	_, err := s.pool.Exec(ctx, `UPDATE users SET display_name = $2, locale = $3, updated_at = now() WHERE id = $1`, id, displayName, locale)
+func (s *Store) UpdateUserProfile(ctx context.Context, id uuid.UUID, displayName, locale string, notifyLeadEmails bool) error {
+	_, err := s.pool.Exec(ctx, `UPDATE users SET display_name = $2, locale = $3, notify_lead_emails = $4, updated_at = now() WHERE id = $1`, id, displayName, locale, notifyLeadEmails)
 	return err
 }
 
@@ -125,7 +125,7 @@ type UserRow struct {
 
 func (s *Store) ListUsers(ctx context.Context, q string) ([]UserRow, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT u.id, u.email, u.display_name, u.is_super_admin, u.locale, u.disabled_at, u.last_login_at, u.created_at,
+		SELECT u.id, u.email, u.display_name, u.is_super_admin, u.locale, u.notify_lead_emails, u.disabled_at, u.last_login_at, u.created_at,
 			(SELECT count(*) FROM organization_members m WHERE m.user_id = u.id),
 			(SELECT count(*) FROM contact_cards c WHERE c.owner_user_id = u.id AND c.deleted_at IS NULL)
 		FROM users u
@@ -138,7 +138,7 @@ func (s *Store) ListUsers(ctx context.Context, q string) ([]UserRow, error) {
 	out := []UserRow{}
 	for rows.Next() {
 		var r UserRow
-		if err := rows.Scan(&r.ID, &r.Email, &r.DisplayName, &r.IsSuperAdmin, &r.Locale, &r.DisabledAt, &r.LastLoginAt, &r.CreatedAt, &r.OrgCount, &r.CardCount); err != nil {
+		if err := rows.Scan(&r.ID, &r.Email, &r.DisplayName, &r.IsSuperAdmin, &r.Locale, &r.NotifyLeadEmails, &r.DisabledAt, &r.LastLoginAt, &r.CreatedAt, &r.OrgCount, &r.CardCount); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -177,7 +177,7 @@ func (s *Store) CreateSession(ctx context.Context, userID uuid.UUID, tokenHash s
 
 func (s *Store) GetSessionUser(ctx context.Context, tokenHash string) (*models.User, error) {
 	return scanUser(s.pool.QueryRow(ctx, `
-		SELECT u.id, u.email, u.display_name, u.is_super_admin, u.locale, u.disabled_at, u.last_login_at, u.created_at
+		SELECT u.id, u.email, u.display_name, u.is_super_admin, u.locale, u.notify_lead_emails, u.disabled_at, u.last_login_at, u.created_at
 		FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = $1 AND s.expires_at > now() AND u.disabled_at IS NULL`, tokenHash))
 }

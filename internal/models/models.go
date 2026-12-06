@@ -32,14 +32,15 @@ const (
 )
 
 type User struct {
-	ID           uuid.UUID  `json:"id"`
-	Email        string     `json:"email"`
-	DisplayName  string     `json:"display_name"`
-	IsSuperAdmin bool       `json:"is_super_admin"`
-	Locale       string     `json:"locale"`
-	DisabledAt   *time.Time `json:"disabled_at,omitempty"`
-	LastLoginAt  *time.Time `json:"last_login_at,omitempty"`
-	CreatedAt    time.Time  `json:"created_at"`
+	ID               uuid.UUID  `json:"id"`
+	Email            string     `json:"email"`
+	DisplayName      string     `json:"display_name"`
+	IsSuperAdmin     bool       `json:"is_super_admin"`
+	Locale           string     `json:"locale"`
+	NotifyLeadEmails bool       `json:"notify_lead_emails"`
+	DisabledAt       *time.Time `json:"disabled_at,omitempty"`
+	LastLoginAt      *time.Time `json:"last_login_at,omitempty"`
+	CreatedAt        time.Time  `json:"created_at"`
 }
 
 type Organization struct {
