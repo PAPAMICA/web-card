@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -67,7 +68,8 @@ func (s *Server) loadDesign(w http.ResponseWriter, r *http.Request) (*store.Desi
 		s.storeError(w, r, err)
 		return nil, false
 	}
-	if d.OwnerUserID != userFromCtx(r.Context()).ID {
+	u := userFromCtx(r.Context())
+	if d.OwnerUserID != u.ID && !u.IsSuperAdmin {
 		notFound(w)
 		return nil, false
 	}
@@ -185,6 +187,10 @@ func (s *Server) handleCreateDesign(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, err.Error())
 		return
 	}
+	if src != nil {
+		orgID := src.OrganizationID
+		d.OrganizationID = &orgID
+	}
 	created, err := s.store.CreateDesign(r.Context(), d)
 	if err != nil {
 		s.internalError(w, r, err)
@@ -290,7 +296,11 @@ func (s *Server) propagateDesign(r *http.Request, d *store.Design) int {
 }
 
 func (s *Server) applyDesignTo(r *http.Request, d *store.Design, c *models.ContactCard) error {
-	if err := s.store.ApplyDesign(r.Context(), c.ID, d); err != nil {
+	return s.applyDesignToCtx(r.Context(), d, c)
+}
+
+func (s *Server) applyDesignToCtx(ctx context.Context, d *store.Design, c *models.ContactCard) error {
+	if err := s.store.ApplyDesign(ctx, c.ID, d); err != nil {
 		return err
 	}
 	dir := filepath.Join(s.cfg.UploadDir, "cards", c.PublicID)
@@ -303,9 +313,8 @@ func (s *Server) applyDesignTo(r *http.Request, d *store.Design, c *models.Conta
 			continue
 		}
 		if it.src == nil || *it.src == "" {
-			// The design's logo has no dark variant: drop the card's old one so both logos match.
 			if it.kind == "logo_dark" && d.LogoPath != nil && *d.LogoPath != "" && c.LogoDarkPath != nil {
-				if err := s.store.SetCardAsset(r.Context(), c.ID, it.kind, nil, ""); err != nil {
+				if err := s.store.SetCardAsset(ctx, c.ID, it.kind, nil, ""); err != nil {
 					return err
 				}
 			}
@@ -316,7 +325,7 @@ func (s *Server) applyDesignTo(r *http.Request, d *store.Design, c *models.Conta
 			s.log.Warn("copie d'image du design impossible", "card", c.PublicID, "err", err)
 			continue
 		}
-		if err := s.store.SetCardAsset(r.Context(), c.ID, it.kind, &p, upload.PublicURL(c.PublicID, filepath.Base(p))); err != nil {
+		if err := s.store.SetCardAsset(ctx, c.ID, it.kind, &p, upload.PublicURL(c.PublicID, filepath.Base(p))); err != nil {
 			return err
 		}
 	}
@@ -375,8 +384,19 @@ func (s *Server) handleDeleteDesign(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDesignAsset(w http.ResponseWriter, r *http.Request) {
-	d, ok := s.loadDesign(w, r)
+	id, ok := uuidParam(r, "designID")
 	if !ok {
+		notFound(w)
+		return
+	}
+	d, err := s.store.GetDesign(r.Context(), id)
+	if err != nil {
+		s.storeError(w, r, err)
+		return
+	}
+	u := userFromCtx(r.Context())
+	if d.OwnerUserID != u.ID && !u.IsSuperAdmin {
+		notFound(w)
 		return
 	}
 	var p *string

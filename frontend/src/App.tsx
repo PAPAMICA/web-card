@@ -37,6 +37,7 @@ const AdminMessages = lazy(() => import('./admin/AdminMessages'))
 const AdminAudit = lazy(() => import('./admin/AdminAudit'))
 const AdminLegacy = lazy(() => import('./admin/AdminLegacy'))
 const AdminSystem = lazy(() => import('./admin/AdminSystem'))
+const AdminThemes = lazy(() => import('./admin/AdminThemes'))
 
 function RequireAuth({ admin, children }: { admin?: boolean; children: ReactNode }) {
   const { me, loading } = useAuth()
@@ -123,6 +124,7 @@ const router = createBrowserRouter(
         <Route path="users/:userId" element={<AdminUsers />} />
         <Route path="organizations" element={<AdminOrgs />} />
         <Route path="organizations/:orgId" element={<AdminOrg />} />
+        <Route path="themes" element={<AdminThemes />} />
         <Route path="cards" element={<AdminCards />} />
         <Route path="cards/:cardId" element={<CardWorkspace admin />} />
         <Route path="cards/:cardId/:tab" element={<CardWorkspace admin />} />

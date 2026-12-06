@@ -61,6 +61,7 @@ export default function AppLayout({ admin }: { admin?: boolean }) {
         { to: '/admin/messages', label: t('admin.nav.messages'), icon: IconMessage, badge: pending.messages },
         { to: '/admin/users', label: t('admin.nav.users'), icon: IconUsers },
         { to: '/admin/organizations', label: t('admin.nav.organizations'), icon: IconBuilding },
+        { to: '/admin/themes', label: t('admin.nav.themes'), icon: IconPalette },
         { to: '/admin/cards', label: t('admin.nav.cards'), icon: IconCard },
         { to: '/admin/invitations', label: t('admin.nav.invitations'), icon: IconMail },
         { to: '/admin/legacy', label: t('admin.nav.legacy'), icon: IconArchive },

@@ -201,6 +201,7 @@ export type QrStyle = {
 
 export type Design = {
   id: string
+  organization_id?: string
   name: string
   theme: string
   color_mode: 'light' | 'dark' | 'auto'
