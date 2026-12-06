@@ -101,7 +101,7 @@ func (e *env) importLegacy() {
 type reqOpt func(*http.Request)
 
 func withCookie(c *http.Cookie) reqOpt { return func(r *http.Request) { r.AddCookie(c) } }
-func withHeader(k, v string) reqOpt  { return func(r *http.Request) { r.Header.Set(k, v) } }
+func withHeader(k, v string) reqOpt    { return func(r *http.Request) { r.Header.Set(k, v) } }
 
 func (e *env) do(method, path string, body interface{}, opts ...reqOpt) *httptest.ResponseRecorder {
 	e.t.Helper()

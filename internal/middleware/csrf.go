@@ -24,7 +24,7 @@ func SameOrigin(publicHost string) func(http.Handler) http.Handler {
 			if !originAllowed(r, publicHost) {
 				w.Header().Set("Content-Type", "application/json; charset=utf-8")
 				w.WriteHeader(http.StatusForbidden)
-				_ = json.NewEncoder(w).Encode(map[string]string{"error": "origine refusée"})
+				_ = json.NewEncoder(w).Encode(map[string]string{"error": "origine refusée", "code": "csrf"})
 				return
 			}
 			next.ServeHTTP(w, r)
