@@ -264,7 +264,7 @@ func (s *Server) cardPublicURL(c *models.ContactCard) string {
 	if c.Slug != nil {
 		slug = *c.Slug
 	}
-	return share.CardURL(s.cfg.PublicBaseURL, c.PublicID, slug)
+	return share.CardURL(s.cfg.PublicBaseURL, c.PublicPathID(), slug)
 }
 
 func (s *Server) cardEmbedURL(c *models.ContactCard) string {
@@ -272,7 +272,7 @@ func (s *Server) cardEmbedURL(c *models.ContactCard) string {
 	if c.Slug != nil {
 		slug = *c.Slug
 	}
-	return share.EmbedURL(s.cfg.PublicBaseURL, c.PublicID, slug)
+	return share.EmbedURL(s.cfg.PublicBaseURL, c.PublicPathID(), slug)
 }
 
 func (s *Server) cardVCardURL(c *models.ContactCard) string {
@@ -280,7 +280,7 @@ func (s *Server) cardVCardURL(c *models.ContactCard) string {
 	if c.Slug != nil {
 		slug = *c.Slug
 	}
-	return share.VCardURL(s.cfg.PublicBaseURL, c.PublicID, slug)
+	return share.VCardURL(s.cfg.PublicBaseURL, c.PublicPathID(), slug)
 }
 
 func (s *Server) cardPermanentURL(c *models.ContactCard) string {

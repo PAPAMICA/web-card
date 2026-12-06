@@ -18,7 +18,8 @@ const cardSelectCols = `c.id, c.organization_id, c.public_id, c.slug, c.label, c
 	c.data, c.wallet, c.avatar_path, c.welcome_path, c.logo_path, c.banner_path, c.view_count, c.download_count,
 	c.created_at, c.updated_at, c.original_vcard_path, c.vcard_pristine, c.profile, c.owner_user_id, c.font_family,
 	c.video_url, c.disabled_at, c.deleted_at, o.name, o.disabled_at, COALESCE(u.email, ''),
-	c.accent_color, c.qr_style, c.design_id, COALESCE(dz.name, ''), c.logo_dark_path, c.vbg_options`
+	c.accent_color, c.qr_style, c.design_id, COALESCE(dz.name, ''), c.logo_dark_path, c.vbg_options,
+	c.legacy_converted_at, c.legacy_converted_to, c.legacy_from_id, COALESCE(c.public_url_id, '')`
 
 const cardFrom = ` FROM contact_cards c JOIN organizations o ON o.id = c.organization_id LEFT JOIN users u ON u.id = c.owner_user_id LEFT JOIN card_designs dz ON dz.id = c.design_id `
 
@@ -28,7 +29,8 @@ func scanCard(row pgx.Row) (*models.ContactCard, error) {
 		&c.Data, &c.Wallet, &c.AvatarPath, &c.WelcomePath, &c.LogoPath, &c.BannerPath, &c.ViewCount, &c.DownloadCount,
 		&c.CreatedAt, &c.UpdatedAt, &c.OriginalVcard, &c.VcardPristine, &c.Profile, &c.OwnerUserID, &c.FontFamily,
 		&c.VideoURL, &c.DisabledAt, &c.DeletedAt, &c.OrganizationName, &c.OrgDisabledAt, &c.OwnerEmail,
-		&c.AccentColor, &c.QRStyle, &c.DesignID, &c.DesignName, &c.LogoDarkPath, &c.VbgOptions)
+		&c.AccentColor, &c.QRStyle, &c.DesignID, &c.DesignName, &c.LogoDarkPath, &c.VbgOptions,
+		&c.LegacyConvertedAt, &c.LegacyConvertedTo, &c.LegacyFromID, &c.PublicURLID)
 	if err != nil {
 		return nil, err
 	}

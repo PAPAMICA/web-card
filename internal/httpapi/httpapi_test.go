@@ -774,6 +774,56 @@ func TestSuperAdminManagesLegacyCards(t *testing.T) {
 
 // Mutations use native verbs; X-HTTP-Method-Override is a restricted header for the
 // proxy WAF (OWASP CRS 920450) and must never change the method.
+func TestLegacyConvertPreviewRevertAndAdminAuth(t *testing.T) {
+	e := newEnv(t)
+	e.importLegacy()
+	ctx := context.Background()
+	_, admin := e.user("contact@genevois-informatique.com", true)
+	_, ownerC := e.user("owner@example.com", false)
+
+	legacy, err := e.st.GetCardByPublicID(ctx, legacyID)
+	must(t, err)
+	origVCF, _ := os.ReadFile(filepath.Join(e.fixture, legacyID, "vcard.vcf"))
+	path := "/api/admin/legacy/" + legacy.ID.String()
+
+	expect(t, e.do("POST", path+"/convert-preview", nil, withCookie(ownerC)), 403, "owner preview")
+	expect(t, e.do("POST", path+"/convert", nil, withCookie(ownerC)), 403, "owner convert")
+	rec := e.do("POST", path+"/convert-preview", nil, withCookie(admin))
+	expect(t, rec, 200, "preview")
+
+	rec = e.do("POST", path+"/convert", nil, withCookie(admin))
+	expect(t, rec, 200, "convert")
+	var out struct {
+		Card struct {
+			Theme string `json:"theme"`
+		} `json:"card"`
+	}
+	decode(t, rec, &out)
+	if out.Card.Theme != "modern" {
+		t.Fatalf("expected modern theme, got %s", out.Card.Theme)
+	}
+
+	api := e.do("GET", "/api/public/cards/"+legacyID, nil)
+	expect(t, api, 200, "public api after convert")
+	var pub map[string]interface{}
+	decode(t, api, &pub)
+	if pub["theme"] != "modern" {
+		t.Fatalf("public theme: %v", pub["theme"])
+	}
+	expect(t, e.do("GET", "/"+legacyID+"/vcard.vcf", nil), 200, "vcard url after convert")
+
+	expect(t, e.do("POST", path+"/revert", nil, withCookie(admin)), 200, "revert")
+	api2 := e.do("GET", "/api/public/cards/"+legacyID, nil)
+	expect(t, api2, 200, "public api after revert")
+	decode(t, api2, &pub)
+	if pub["theme"] != "legacy" {
+		t.Fatalf("expected legacy theme after revert, got %v", pub["theme"])
+	}
+	if got := e.do("GET", "/"+legacyID+"/vcard.vcf", nil).Body.Bytes(); !bytes.Equal(got, origVCF) {
+		t.Fatal("legacy vcard not byte-identical after revert")
+	}
+}
+
 func TestNativeMethodsWithoutOverride(t *testing.T) {
 	e := newEnv(t)
 	e.importLegacy()

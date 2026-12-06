@@ -334,11 +334,22 @@ export type GlobalStats = {
 
 export type UserRow = User & { org_count: number; card_count: number }
 
+export type LegacyConvertPreview = {
+  rows: { source: string; target: string; value?: string; warn?: boolean; warn_note?: string }[]
+  warnings: string[]
+  unmapped_keys: string[]
+  theme: string
+  public_url_id: string
+}
+
 export type LegacyStatus = {
   id: string
   public_id: string
   name: string
   organization: string
+  organization_id: string
+  owner_user_id?: string
+  owner_email?: string
   url: string
   live: boolean
   has_original_vcard: boolean
@@ -350,6 +361,10 @@ export type LegacyStatus = {
   emails: number
   addresses: number
   has_note: boolean
+  converted: boolean
+  converted_at?: string
+  converted_card_id?: string
+  converted_card_url?: string
 }
 
 export type Session = { id: string; user_agent: string; ip: string; created_at: string; expires_at: string; current: boolean }

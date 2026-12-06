@@ -4,14 +4,12 @@ import (
 	"errors"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
 
 	"github.com/PAPAMICA/web-card/internal/auth"
-	"github.com/PAPAMICA/web-card/internal/carddata"
 	"github.com/PAPAMICA/web-card/internal/models"
 	"github.com/PAPAMICA/web-card/internal/store"
 )
@@ -701,34 +699,6 @@ type legacyStatus struct {
 	Emails           int       `json:"emails"`
 	Addresses        int       `json:"addresses"`
 	HasNote          bool      `json:"has_note"`
-}
-
-func (s *Server) handleAdminLegacyStatus(w http.ResponseWriter, r *http.Request) {
-	cards, err := s.store.ListLegacyCards(r.Context())
-	if err != nil {
-		s.internalError(w, r, err)
-		return
-	}
-	out := []legacyStatus{}
-	for i := range cards {
-		c := &cards[i]
-		orig := s.readOriginal(c)
-		d := carddata.Normalize(carddata.Parse(c.Data), orig)
-		st := legacyStatus{
-			ID: c.ID, PublicID: c.PublicID, Name: carddata.DisplayName(d), Organization: c.OrganizationName,
-			URL: s.cardPublicURL(c), Live: c.Live(), HasOriginal: c.HasOriginal, OriginalReadable: len(orig) > 0,
-			Pristine: c.VcardPristine, AvatarOK: c.AvatarPath != nil && fileExists(*c.AvatarPath),
-			WelcomeOK: c.WelcomePath != nil && fileExists(*c.WelcomePath),
-			Phones:    len(carddata.Phones(d)), Emails: len(carddata.Emails(d)), Addresses: len(carddata.Addresses(d)),
-			HasNote: carddata.Str(d, "note") != "",
-		}
-		out = append(out, st)
-	}
-	static := map[string]bool{}
-	for _, f := range []string{"proxy.pac", "sign.html"} {
-		static[f] = fileExists(filepath.Join(s.cfg.LegacyStaticRoot, f))
-	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"cards": out, "static_files": static})
 }
 
 func (s *Server) handleAdminSystem(w http.ResponseWriter, _ *http.Request) {

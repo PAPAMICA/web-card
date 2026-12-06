@@ -35,7 +35,7 @@ func (s *Server) withPublicID(h cardHandler) http.HandlerFunc {
 			s.handleNotFound(w, r)
 			return
 		}
-		c, err := s.store.GetCardByPublicID(r.Context(), id)
+		c, err := s.store.ResolvePublicCard(r.Context(), id)
 		if err != nil || !c.Live() {
 			if err != nil && !store.IsNoRows(err) {
 				s.log.Error("public card lookup", "id", id, "err", err)
@@ -68,7 +68,7 @@ func (s *Server) resolveRef(r *http.Request, ref string) (*models.ContactCard, b
 	var c *models.ContactCard
 	var err error
 	if publicid.Valid(ref) {
-		c, err = s.store.GetCardByPublicID(r.Context(), ref)
+		c, err = s.store.ResolvePublicCard(r.Context(), ref)
 	} else if store.ValidateSlug(strings.ToLower(ref)) == nil && ref != "" {
 		c, err = s.store.GetCardBySlug(r.Context(), strings.ToLower(ref))
 	} else {
@@ -179,13 +179,14 @@ func (s *Server) publicCardJSON(r *http.Request, c *models.ContactCard) publicCa
 		delete(d, k)
 	}
 	a := s.assetsOf(c, d, brand)
+	pathID := c.PublicPathID()
 	pc := publicCard{
-		PublicID: c.PublicID, URL: s.cardPublicURL(c), Theme: c.Theme, ColorMode: c.ColorMode,
+		PublicID: pathID, URL: s.cardPublicURL(c), Theme: c.Theme, ColorMode: c.ColorMode,
 		Color1: c.Color1, Color2: c.Color2, Accent: c.AccentColor, FontFamily: c.FontFamily, Profile: string(c.Profile),
 		Data: d, Assets: a, Wallet: map[string]bool{},
 		Links: map[string]string{
-			"vcard": "/" + c.PublicID + "/vcard.vcf",
-			"qr":    "/" + c.PublicID + "/qr.png?v=" + strconv.FormatInt(c.UpdatedAt.Unix(), 10),
+			"vcard": "/" + pathID + "/vcard.vcf",
+			"qr":    "/" + pathID + "/qr.png?v=" + strconv.FormatInt(c.UpdatedAt.Unix(), 10),
 		},
 	}
 	if c.Slug != nil {
@@ -253,7 +254,7 @@ func (s *Server) handlePublicJSONData(w http.ResponseWriter, r *http.Request, c 
 	data["color2"] = c.Color2
 	data["theme"] = c.Theme
 	data["url"] = pc.URL
-	data["public_id"] = c.PublicID
+	data["public_id"] = c.PublicPathID()
 	if pc.Assets.Avatar != "" {
 		data["avatar"] = pc.Assets.Avatar
 	}
