@@ -11,7 +11,7 @@ export function OrgHub() {
   const [directoryQ, setDirectoryQ] = useState('')
   const [directory, setDirectory] = useState<unknown[]>([])
   const [brand, setBrand] = useState<Record<string, string>>({})
-  const [webhook, setWebhook] = useState({ url: '', secret: '' })
+  const [webhook, setWebhook] = useState({ url: '', secret: '', secretConfigured: false })
 
   useEffect(() => {
     void (async () => {
