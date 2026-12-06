@@ -65,11 +65,7 @@ func (s *Server) withSlug(h cardHandler) http.HandlerFunc {
 			s.handleNotFound(w, r)
 			return
 		}
-		cur := ""
-		if c.Slug != nil {
-			cur = *c.Slug
-		}
-		if viaAlias || !strings.EqualFold(slug, cur) {
+		if viaAlias {
 			s.redirectSlugPath(w, r, slug, c)
 			return
 		}

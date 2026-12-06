@@ -50,8 +50,7 @@ func (s *Store) IdentifierTaken(ctx context.Context, value string, excludeCardID
 				lower(c.public_id) = $1 OR lower(COALESCE(c.public_url_id, '')) = $1 OR lower(COALESCE(c.slug, '')) = $1
 			)
 		) OR EXISTS (
-			SELECT 1 FROM card_identifier_aliases a
-			WHERE lower(a.value) = $1 AND a.card_id <> $2
+			SELECT 1 FROM card_identifier_aliases a WHERE lower(a.value) = $1
 		)`, value, excludeCardID).Scan(&taken)
 	return taken, err
 }
