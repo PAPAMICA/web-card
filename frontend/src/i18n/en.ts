@@ -787,6 +787,8 @@ const enBase = {
     emailHint: 'To change your address, contact the administrator.',
     name: 'Display name',
     language: 'Interface language',
+    theme: 'Interface theme',
+    themeHint: 'Light, dark, or match your system settings.',
     organizations: 'My organizations',
     data: 'My data',
     dataHint: 'Download a copy of your account and cards (JSON).',

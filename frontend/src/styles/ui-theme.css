@@ -1,0 +1,168 @@
+/* App shell theme: html[data-theme] — not OS-only @media for the signed-in UI. */
+
+:root {
+  --color-surface: #ffffff;
+  --color-surface-muted: #f8fafc;
+  --color-surface-subtle: #f1f5f9;
+  --color-input-bg: #ffffff;
+  --color-input-border: #cbd5e1;
+  --color-input-disabled-bg: #f1f5f9;
+  --color-nav-fg: #475569;
+  --color-nav-hover-bg: #f1f5f9;
+  --color-nav-hover-fg: var(--color-ink);
+  --color-nav-active-bg: var(--color-brand-50);
+  --color-nav-active-fg: var(--color-brand-700);
+  --color-nav-section: #94a3b8;
+  --color-btn-secondary-bg: #ffffff;
+  --color-btn-secondary-hover-border: #cbd5e1;
+  --color-btn-secondary-hover-bg: #f8fafc;
+  --color-btn-ghost-hover-bg: #f1f5f9;
+  --color-btn-subtle-bg: var(--color-brand-50);
+  --color-btn-subtle-fg: var(--color-brand-700);
+  --color-btn-subtle-hover-bg: var(--color-brand-100);
+  --color-table-head-bg: #f8fafc;
+  --color-table-row-border: #f1f5f9;
+  --color-table-row-hover-bg: #fafcff;
+  --color-segment-bg: #f1f5f9;
+  --color-segment-active-bg: #ffffff;
+  --color-modal-footer-bg: #f8fafc;
+  --color-modal-bg: #ffffff;
+  --color-site-header-bg: rgb(255 255 255 / 0.85);
+  --color-avatar-chip-bg: var(--color-brand-100);
+  --color-avatar-chip-fg: var(--color-brand-700);
+  --color-slug-prefix-bg: #f8fafc;
+  --color-meter-bg: #f1f5f9;
+  --color-input-addon-bg: #f8fafc;
+  --color-icon-btn-hover-bg: #f1f5f9;
+  --color-prose-fg: #334155;
+  --color-preview-frame-bg: #e2e8f0;
+  --color-badge-neutral-bg: #f1f5f9;
+  --color-badge-neutral-fg: #475569;
+}
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --color-ink: #f1f5f9;
+  --color-muted: #94a3b8;
+  --color-line: #334155;
+  --color-canvas: #0f172a;
+  --color-surface: #1e293b;
+  --color-surface-muted: #172033;
+  --color-surface-subtle: #334155;
+  --color-input-bg: #1e293b;
+  --color-input-border: #475569;
+  --color-input-disabled-bg: #172033;
+  --color-nav-fg: #cbd5e1;
+  --color-nav-hover-bg: #334155;
+  --color-nav-hover-fg: #f8fafc;
+  --color-nav-active-bg: rgb(37 99 235 / 0.22);
+  --color-nav-active-fg: #bfdbfe;
+  --color-nav-section: #94a3b8;
+  --color-brand-50: rgb(37 99 235 / 0.14);
+  --color-brand-100: rgb(37 99 235 / 0.22);
+  --color-brand-700: #93c5fd;
+  --color-brand-800: #bfdbfe;
+  --color-btn-secondary-bg: #1e293b;
+  --color-btn-secondary-hover-border: #64748b;
+  --color-btn-secondary-hover-bg: #334155;
+  --color-btn-ghost-hover-bg: #334155;
+  --color-btn-subtle-bg: rgb(37 99 235 / 0.18);
+  --color-btn-subtle-fg: #bfdbfe;
+  --color-btn-subtle-hover-bg: rgb(37 99 235 / 0.28);
+  --color-table-head-bg: #172033;
+  --color-table-row-border: #334155;
+  --color-table-row-hover-bg: #243044;
+  --color-segment-bg: #334155;
+  --color-segment-active-bg: #1e293b;
+  --color-modal-footer-bg: #172033;
+  --color-modal-bg: #1e293b;
+  --color-site-header-bg: rgb(30 41 59 / 0.92);
+  --color-avatar-chip-bg: rgb(37 99 235 / 0.25);
+  --color-avatar-chip-fg: #dbeafe;
+  --color-slug-prefix-bg: #172033;
+  --color-meter-bg: #334155;
+  --color-input-addon-bg: #172033;
+  --color-icon-btn-hover-bg: #334155;
+  --color-prose-fg: #cbd5e1;
+  --color-preview-frame-bg: #334155;
+  --color-badge-neutral-bg: #334155;
+  --color-badge-neutral-fg: #e2e8f0;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme='system'] {
+    color-scheme: dark;
+    --color-ink: #f1f5f9;
+    --color-muted: #94a3b8;
+    --color-line: #334155;
+    --color-canvas: #0f172a;
+    --color-surface: #1e293b;
+    --color-surface-muted: #172033;
+    --color-surface-subtle: #334155;
+    --color-input-bg: #1e293b;
+    --color-input-border: #475569;
+    --color-input-disabled-bg: #172033;
+    --color-nav-fg: #cbd5e1;
+    --color-nav-hover-bg: #334155;
+    --color-nav-hover-fg: #f8fafc;
+    --color-nav-active-bg: rgb(37 99 235 / 0.22);
+    --color-nav-active-fg: #bfdbfe;
+    --color-nav-section: #94a3b8;
+    --color-brand-50: rgb(37 99 235 / 0.14);
+    --color-brand-100: rgb(37 99 235 / 0.22);
+    --color-brand-700: #93c5fd;
+    --color-brand-800: #bfdbfe;
+    --color-btn-secondary-bg: #1e293b;
+    --color-btn-secondary-hover-border: #64748b;
+    --color-btn-secondary-hover-bg: #334155;
+    --color-btn-ghost-hover-bg: #334155;
+    --color-btn-subtle-bg: rgb(37 99 235 / 0.18);
+    --color-btn-subtle-fg: #bfdbfe;
+    --color-btn-subtle-hover-bg: rgb(37 99 235 / 0.28);
+    --color-table-head-bg: #172033;
+    --color-table-row-border: #334155;
+    --color-table-row-hover-bg: #243044;
+    --color-segment-bg: #334155;
+    --color-segment-active-bg: #1e293b;
+    --color-modal-footer-bg: #172033;
+    --color-modal-bg: #1e293b;
+    --color-site-header-bg: rgb(30 41 59 / 0.92);
+    --color-avatar-chip-bg: rgb(37 99 235 / 0.25);
+    --color-avatar-chip-fg: #dbeafe;
+    --color-slug-prefix-bg: #172033;
+    --color-meter-bg: #334155;
+    --color-input-addon-bg: #172033;
+    --color-icon-btn-hover-bg: #334155;
+    --color-prose-fg: #cbd5e1;
+    --color-preview-frame-bg: #334155;
+    --color-badge-neutral-bg: #334155;
+    --color-badge-neutral-fg: #e2e8f0;
+  }
+}
+
+/* Admin & shared UI surfaces (excludes dashboard card tiles / tool-tile — other PR). */
+html[data-theme='dark'] .btn-secondary,
+html[data-theme='dark'] .signature-frame:not(.signature-frame-dark) {
+  background: var(--color-surface);
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme='system'] .btn-secondary,
+  html[data-theme='system'] .signature-frame:not(.signature-frame-dark) {
+    background: var(--color-surface);
+  }
+}
+
+html[data-theme='dark'] .empty-icon,
+html[data-theme='dark'] .tool-tile-icon {
+  background: var(--color-btn-subtle-bg);
+  color: var(--color-btn-subtle-fg);
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme='system'] .empty-icon,
+  html[data-theme='system'] .tool-tile-icon {
+    background: var(--color-btn-subtle-bg);
+    color: var(--color-btn-subtle-fg);
+  }
+}

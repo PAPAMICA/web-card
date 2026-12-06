@@ -786,6 +786,8 @@ const frBase = {
     emailHint: "Pour changer d'adresse, contactez l'administrateur.",
     name: 'Nom affiché',
     language: "Langue de l'interface",
+    theme: "Thème de l'interface",
+    themeHint: 'Clair, sombre ou selon les réglages du système.',
     organizations: 'Mes organisations',
     data: 'Mes données',
     dataHint: 'Téléchargez une copie de votre compte et de vos cartes (JSON).',
