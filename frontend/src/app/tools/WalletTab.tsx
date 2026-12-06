@@ -5,6 +5,7 @@ import { AButton, Alert, ColorField, EmptyState, Panel, Toggle, cx } from '../..
 import { displayName, str } from '../../lib/card'
 import { useCssVars } from '../../lib/hooks'
 import { useSite } from '../../lib/site'
+import { walletColorToHex, type WalletColorField } from '../../lib/walletColor'
 import type { Card, WalletStyle } from '../../lib/types'
 import type { Draft } from '../CardWorkspace'
 
@@ -16,18 +17,35 @@ const PRESETS: Record<WalletStyle['theme'], (c: Card) => Omit<WalletStyle, 'them
 }
 
 function toHex(c: string): string {
-  const m = /^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/.exec(c)
-  if (!m) return c
-  return '#' + [m[1], m[2], m[3]].map((x) => Math.min(255, Number(x)).toString(16).padStart(2, '0')).join('')
+  return walletColorToHex(c) ?? c
 }
 
-export function WalletTab({ card, draft, setDraft }: { card: Card; draft: Draft; setDraft: Dispatch<SetStateAction<Draft | null>> }) {
+export function WalletTab({
+  card,
+  draft,
+  setDraft,
+  fieldErrors = {},
+  onClearFieldErrors,
+}: {
+  card: Card
+  draft: Draft
+  setDraft: Dispatch<SetStateAction<Draft | null>>
+  fieldErrors?: Partial<Record<WalletColorField, string>>
+  onClearFieldErrors?: () => void
+}) {
   const { t } = useTranslation()
   const site = useSite()
   const apple = Boolean(site?.wallet.apple)
   const google = Boolean(site?.wallet.google)
   const w = draft.wallet
-  const set = (p: Partial<WalletStyle>) => setDraft((d) => (d ? { ...d, wallet: { ...d.wallet, ...p } } : d))
+  const set = (p: Partial<WalletStyle>) => {
+    onClearFieldErrors?.()
+    const norm: Partial<WalletStyle> = { ...p }
+    for (const k of ['background_color', 'foreground_color', 'label_color'] as const) {
+      if (norm[k] != null) norm[k] = toHex(norm[k]!)
+    }
+    setDraft((d) => (d ? { ...d, wallet: { ...d.wallet, ...norm } } : d))
+  }
   const enabled = draft.data.show_wallet !== false
 
   if (!apple && !google) {
@@ -52,9 +70,9 @@ export function WalletTab({ card, draft, setDraft }: { card: Card; draft: Draft;
             ))}
           </div>
           <div className="grid gap-4 sm:grid-cols-3">
-            <ColorField label={t('wallet.background')} value={toHex(w.background_color)} onChange={(v) => set({ background_color: v })} />
-            <ColorField label={t('wallet.foreground')} value={toHex(w.foreground_color)} onChange={(v) => set({ foreground_color: v })} />
-            <ColorField label={t('wallet.labels')} value={toHex(w.label_color)} onChange={(v) => set({ label_color: v })} />
+            <ColorField label={t('wallet.background')} value={toHex(w.background_color)} error={fieldErrors.background_color} onChange={(v) => set({ background_color: v })} />
+            <ColorField label={t('wallet.foreground')} value={toHex(w.foreground_color)} error={fieldErrors.foreground_color} onChange={(v) => set({ foreground_color: v })} />
+            <ColorField label={t('wallet.labels')} value={toHex(w.label_color)} error={fieldErrors.label_color} onChange={(v) => set({ label_color: v })} />
           </div>
         </Panel>
         <Panel title={t('wallet.add')} description={t('wallet.addHint')}>
