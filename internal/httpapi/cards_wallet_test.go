@@ -62,7 +62,7 @@ func TestUpdateCardRejectsInvalidWalletBackground(t *testing.T) {
 	}
 	var errBody map[string]string
 	decode(t, rec, &errBody)
-	if errBody["message"] != "couleur Wallet (fond) invalide" {
-		t.Fatalf("message: %v", errBody)
+	if errBody["error"] != "couleur Wallet (fond) invalide" {
+		t.Fatalf("error body: %v", errBody)
 	}
 }
