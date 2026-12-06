@@ -5,6 +5,7 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -182,6 +183,16 @@ func jsonError(w http.ResponseWriter, status int, code, msg string) {
 func readJSON(r *http.Request, v interface{}) error {
 	defer r.Body.Close()
 	return json.NewDecoder(r.Body).Decode(v)
+}
+
+// readJSONObject decodes JSON into v. An empty body (io.EOF) is treated as {}.
+func readJSONObject(r *http.Request, v interface{}) error {
+	defer r.Body.Close()
+	err := json.NewDecoder(r.Body).Decode(v)
+	if err != nil && errors.Is(err, io.EOF) {
+		return nil
+	}
+	return err
 }
 
 func (s *Server) internalError(w http.ResponseWriter, r *http.Request, err error) {

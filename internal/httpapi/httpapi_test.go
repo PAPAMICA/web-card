@@ -813,10 +813,11 @@ func TestLegacyConvertPreviewRevertAndAdminAuth(t *testing.T) {
 	}
 	before := countUserCards()
 
+	expect(t, e.do("POST", path+"/convert", json.RawMessage(`{`), withCookie(admin)), 400, "malformed convert body")
 	rec := e.do("POST", path+"/convert-preview", nil, withCookie(admin))
 	expect(t, rec, 200, "preview")
 	rec = e.do("POST", path+"/convert", nil, withCookie(admin))
-	expect(t, rec, 200, "convert")
+	expect(t, rec, 200, "convert empty body")
 	var out struct {
 		Card struct {
 			Theme string `json:"theme"`

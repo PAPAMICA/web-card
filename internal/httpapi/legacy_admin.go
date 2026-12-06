@@ -134,7 +134,7 @@ func (s *Server) handleAdminLegacyConvert(w http.ResponseWriter, r *http.Request
 		OrganizationID *uuid.UUID `json:"organization_id"`
 		OwnerUserID    *uuid.UUID `json:"owner_user_id"`
 	}
-	if err := readJSON(r, &body); err != nil {
+	if err := readJSONObject(r, &body); err != nil {
 		badRequest(w, "requête invalide")
 		return
 	}
