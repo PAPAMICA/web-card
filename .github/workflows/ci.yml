@@ -1,10 +1,13 @@
 name: CI WebCard
 
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 jobs:
-  test:
+  backend:
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -25,19 +28,28 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.26"
+      - name: gofmt
+        run: test -z "$(gofmt -l cmd internal)"
+      - name: go vet
+        run: go vet ./cmd/... ./internal/...
       - name: Tests Go
         env:
           TEST_DATABASE_URL: postgres://webcard:postgres-ci-test-password@localhost:5432/webcard_test?sslmode=disable
-          DATABASE_URL: postgres://webcard:postgres-ci-test-password@localhost:5432/webcard_test?sslmode=disable
-          SESSION_SECRET: test-fixture-session-secret-32-chars-xx
-        run: |
-          go test $(go list ./internal/... ./cmd/...)
+        run: go test -count=1 ./internal/... ./cmd/...
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Tests front
-        working-directory: frontend
-        run: |
-          npm ci
-          npm run test -- --run
-          npm run build
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test -- --run
+      - run: npm run build
