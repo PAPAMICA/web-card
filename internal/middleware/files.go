@@ -9,6 +9,10 @@ import (
 	"strings"
 )
 
+func init() {
+	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
+}
+
 // ServeFSFile serves a single regular file from fsys. Directories, dotfiles and
 // path traversal attempts yield 404: there is never a directory listing.
 func ServeFSFile(w http.ResponseWriter, r *http.Request, fsys fs.FS, name string, cache string) bool {
