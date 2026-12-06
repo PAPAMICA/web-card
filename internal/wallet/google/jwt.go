@@ -57,22 +57,22 @@ func SaveURL(cfg config.Config, in ObjectInput) (string, error) {
 		name = in.CardData.Company
 	}
 	class := map[string]interface{}{
-		"id":           classID,
-		"issuerName":   "WebCard",
-		"reviewStatus": "UNDER_REVIEW",
+		"id":                 classID,
+		"issuerName":         "WebCard",
+		"reviewStatus":       "UNDER_REVIEW",
 		"hexBackgroundColor": rgbToHex(in.Style.BackgroundColor),
 		"logo": map[string]interface{}{
 			"sourceUri": map[string]string{"uri": coalesce(in.LogoURL, "https://web-card.fr")},
 		},
 	}
 	obj := map[string]interface{}{
-		"id":       objID,
-		"classId":  classID,
-		"state":    "ACTIVE",
+		"id":                 objID,
+		"classId":            classID,
+		"state":              "ACTIVE",
 		"hexBackgroundColor": rgbToHex(in.Style.BackgroundColor),
-		"cardTitle": localized(name),
-		"header":    localized(coalesce(in.CardData.Company, name)),
-		"subheader": localized(in.CardData.Job),
+		"cardTitle":          localized(name),
+		"header":             localized(coalesce(in.CardData.Company, name)),
+		"subheader":          localized(in.CardData.Job),
 		"barcode": map[string]interface{}{
 			"type":  "QR_CODE",
 			"value": in.WebCardURL,
