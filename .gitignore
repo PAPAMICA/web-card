@@ -1,0 +1,8 @@
+.env
+uploads/
+frontend/dist/
+frontend/node_modules/
+/tmp/
+*.exe
+webcard
+.DS_Store

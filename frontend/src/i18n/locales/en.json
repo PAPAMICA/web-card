@@ -1,0 +1,22 @@
+{
+  "nav": {
+    "home": "Home",
+    "examples": "Examples",
+    "themes": "Themes",
+    "qr": "QR Code",
+    "signatures": "Signatures",
+    "contact": "Contact",
+    "login": "Sign in",
+    "app": "Client area"
+  },
+  "hero": {
+    "title": "Your web business card, one click to share",
+    "subtitle": "WebCard V2: modern contact cards, custom QR codes and email signatures for your team."
+  },
+  "login": {
+    "title": "Invite-only sign in",
+    "email": "Email address",
+    "submit": "Send magic link",
+    "hint": "No public signup. Contact your administrator."
+  }
+}

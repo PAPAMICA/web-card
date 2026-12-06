@@ -1,102 +1,122 @@
-# web-card
-Une vcard web partageable et ajoutable en un clic au répertoire !
+# WebCard V2 (web-card.fr)
 
-![demo](demo.gif)
+Cartes de visite web partageables, espace client sur invitation, QR et signatures e-mail.
 
-## Personnalisation
+## Architecture
 
-### /json_data.js
-```js
-json_data = {
-    show_directions: false,
-    showPreview: 1,
-    form: [{ section_design: { fold: false } }, { section_information: { fold: false } }, { section_social: { fold: true } }, { section_welcome_screen: [] }, { section_advance_options: { fold: false } }],
-    url: "<website>",
-    color1: "#0288d1",
-    color2: "#64b5f6",
-    avatar: "img/logo.png",
-    avatar_extra: { zoom: 100, background: "#ffffff" },
-    address: { autocomplete: "disabled" },
-    welcome_screen: "img/logo.png",
-    welcome_extra: { zoom: 50, background: "#ffffff" },
-    sharing: true,
-    code: {
-        channels: [
-            { input_prefix_label: "URL", link: "<url>", label: "", name: "Facebook" },
-            { input_prefix_label: "@", link: "<username>", label: "", name: "Twitter" },
-            // { input_prefix_label: "@", link: "<username>", label: "", name: "Instagram" },
-            // { input_prefix_label: "URL", link: "<url>", label: "Find us on TikTok", name: "TikTok" },
-            // { input_prefix_label: "Phone", link: "<numbers_phone>", label: "Message us", name: "WhatsApp" },
-            // { input_prefix_label: "URL", link: "<url>", label: "Find us on TikTok", name: "TikTok" },
-            // { input_prefix_label: "URL", link: "<url>", label: "", name: "YouTube" },
-            // { input_prefix_label: "URL", link: "<url>", label: "Get in touch", name: "Telegram" },
-            // { input_prefix_label: "URL", link: "<url>", label: "Get in touch", name: "Messenger" },
-            // { input_prefix_label: "URL", link: "<url>", label: "Review us on Google", name: "Google Review" },
-            // { input_prefix_label: "URL", link: "<url>", label: "", name: "Tripadvisor" },
-            // { input_prefix_label: "URL", link: "<url>", label: "", name: "LinkedIn" },
-            // { input_prefix_label: "URL", link: "<url>", label: "Order with Uber Eats", name: "Uber Eats" },
-            // { input_prefix_label: "URL", link: "<url>", label: "", name: "Dribbble" },
-            // { input_prefix_label: "URL", link: "<url>", label: "", name: "VKontakte" },
-            // { input_prefix_label: "URL", link: "<url>", label: "Listen to us on Spotify", name: "Spotify" },
-            // { input_prefix_label: "URL", link: "<url>", label: "Make a reservation", name: "OpenTable" },
-            // { input_prefix_label: "URL", link: "<url>", label: "", name: "Pinterest" },
-        ],
-    },
-    firstname: "<firstname>",
-    lastname: "<lastname>",
-    numbers_mobile: "<numbers_mobile>",
-    numbers_phone: "<numbers_phone>",
-    numbers_fax: "<numbers_fax>",
-    email: "<email>",
-    company: "<company>",
-    job: "<job>",
-    venue: "<venue>",
-    street: "<street>",
-    street_number: "<street_number>",
-    state: "<state>",
-    city: "<city>",
-    zip: "<zip>",
-    country: "<country>",
-    website: "<website>",
-    bio: "<bio>",
-};
+| Composant | Technologie |
+|-----------|-------------|
+| API | Go (chi), pgx, migrations SQL dans `migrations/` |
+| Front | React, TypeScript, Vite, Tailwind |
+| Base | PostgreSQL |
+| Legacy | `legacy/` (ancien site statique, référence + démo `/legacy/`) |
+
+## Développement local
+
+### Prérequis
+
+- Go ≥ 1.26
+- Node.js 22+
+- PostgreSQL 16
+
+### Variables d'environnement
+
+Copier `.env.example` vers `.env` et renseigner au minimum :
+
+- `DATABASE_URL`
+- `SESSION_SECRET` (32 caractères minimum)
+- `ADMIN_EMAIL` (bootstrap super-admin Mickaël)
+- `PUBLIC_BASE_URL` (ex. `http://localhost:8080`)
+
+SMTP optionnel : sans SMTP, les liens magiques et invitations sont journalisés sur stderr.
+
+### Base et migrations
+
+```bash
+createdb webcard
+export $(grep -v '^#' .env | xargs)
 ```
 
-Remplacez les valeurs suivantes :
-- website
-- url
-- username
+### Frontend
 
-Ainsi que les variables pour votre adresse et contact.
-Vous pouvez décommentez les réseaux sociaux que vous souhaitez. 
-
-### /img/logo.png
-Vous pouvez mettre votre logo dans `/img/logo.png`.
-
-### /img/favicon/favicon.ico
-Vous pouvez mettre votre logo pour le favicon ici `/img/favicon/favicon.ico`.
-
-### /vcard.vcf
-C'est ici que vous mettez votre vcard. Je vous laisse un modèle à remplir au cas ou.
+```bash
+cd frontend && npm ci && npm run build
 ```
-BEGIN:VCARD
-VERSION:3.0
-PRODID:
-N:
-FN:
-ORG:
-TITLE:
-EMAIL;TYPE=PREF,INTERNET:
-TEL;TYPE=CELL,voice:
-TEL;TYPE=WORK,voice:
-TEL;TYPE=WORK,fax:
-ADR;TYPE=
-URL:
 
-PHOTO;TYPE=JPG;ENCODING=
+### API
 
-NOTE:
-
-REV:2008-04-24T19:52:43Z
-END:VCARD
+```bash
+go run ./cmd/webcard
 ```
+
+L’application sert le build front (`WEB_DIST=./frontend/dist`), l’API sous `/api`, et les cartes publiques sous `/<uuid>/`.
+
+### Plans et quotas
+
+Chaque organisation a un `plan_id` (`free`, `starter`, `business`, `enterprise`) avec `max_cards`. La création de fiche est refusée si le quota est atteint. Le super-admin peut changer le plan via l’admin UI ou `PATCH /api/admin/orgs/{id}/plan`.
+
+### Thème Classique
+
+Les fiches `legacy` (libellé **Classique**) réutilisent `legacy/css/styles.css` et une feuille dynamique `/{uuid}/card.css` pour couleurs et images — rendu aligné sur l’ancienne carte pour les imports.
+
+### Import des cartes legacy
+
+Structure attendue : un dossier par UUID avec `json_data.js` et images.
+
+```bash
+go run ./cmd/webcard import-legacy ./chemin/vers/clients
+```
+
+Les fiches sont créées dans l’organisation **Importé** (même `public_id` / UUID), de façon idempotente. Rapport JSON sur stdout.
+
+Test sur le template du dépôt :
+
+```bash
+mkdir -p /tmp/import-demo/$(uuidgen)
+cp legacy/json_data.js /tmp/import-demo/*/
+go run ./cmd/webcard import-legacy /tmp/import-demo
+```
+
+### Tests
+
+```bash
+# Go (préférer ce chemin ; évite node_modules du front)
+go test ./internal/... ./cmd/...
+# Équivalent complet si racine sans modules parasites :
+# TEST_DATABASE_URL=... go test $(go list ./... | grep -v frontend/node_modules)
+
+cd frontend && npm test -- --run
+```
+
+## Docker Compose
+
+```bash
+cp .env.example .env
+# Renseigner POSTGRES_PASSWORD et SESSION_SECRET (openssl rand -hex 32)
+docker compose --env-file .env up --build
+```
+
+Service `app` : port 8080, volume `uploads` pour les médias.
+
+## Déploiement derrière Traefik
+
+Exemple de labels (à adapter) :
+
+- Router HTTP(S) vers le service `app:8080`
+- `PUBLIC_BASE_URL=https://web-card.fr`
+- Variables d’env via secrets (jamais commitées)
+- Volume persistant pour `UPLOAD_DIR`
+
+Les URLs historiques `https://web-card.fr/<uuid>/`, `.../vcard.vcf` et `.../json_data.js` sont gérées par l’API.
+
+## Sécurité
+
+- CSP stricte côté application (pas de `style=` inline ; polices système embarquées).
+- Les signatures e-mail exportées peuvent contenir des styles inline (HTML export uniquement).
+- Cookies de session `HttpOnly`, `Secure` si `PUBLIC_BASE_URL` en https.
+
+## Licence / crédits
+
+Projet Genevois Informatique — évolution du dépôt [web-card](https://github.com/PAPAMICA/web-card).
+
+Voir `ROADMAP.md` pour l’état d’avancement.

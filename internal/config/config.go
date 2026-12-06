@@ -1,0 +1,100 @@
+package config
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type Config struct {
+	HTTPAddr            string
+	PublicBaseURL       string
+	DatabaseURL         string
+	UploadDir           string
+	AdminEmail          string
+	SessionSecret       string
+	SessionTTL          time.Duration
+	MagicLinkTTL        time.Duration
+	SMTPHost            string
+	SMTPPort            int
+	SMTPUser            string
+	SMTPPass            string
+	SMTPFrom            string
+	SMTPFromName        string
+	RateLimitAuthPerMin int
+	ServeLegacyStatic   bool
+	LegacyRoot          string
+}
+
+func Load() (Config, error) {
+	c := Config{
+		HTTPAddr:            env("HTTP_ADDR", ":8080"),
+		PublicBaseURL:       strings.TrimRight(env("PUBLIC_BASE_URL", "http://localhost:8080"), "/"),
+		DatabaseURL:         env("DATABASE_URL", ""),
+		UploadDir:           env("UPLOAD_DIR", "./uploads"),
+		AdminEmail:          strings.ToLower(strings.TrimSpace(env("ADMIN_EMAIL", ""))),
+		SessionSecret:       env("SESSION_SECRET", ""),
+		SessionTTL:          envDuration("SESSION_TTL", 14*24*time.Hour),
+		MagicLinkTTL:        envDuration("MAGIC_LINK_TTL", 15*time.Minute),
+		SMTPHost:            env("SMTP_HOST", ""),
+		SMTPPort:            envInt("SMTP_PORT", 587),
+		SMTPUser:            env("SMTP_USER", ""),
+		SMTPPass:            env("SMTP_PASSWORD", ""),
+		SMTPFrom:            env("SMTP_FROM", ""),
+		SMTPFromName:        env("SMTP_FROM_NAME", "WebCard"),
+		RateLimitAuthPerMin: envInt("RATE_LIMIT_AUTH_PER_MIN", 5),
+		ServeLegacyStatic:   envBool("SERVE_LEGACY_DEMO", true),
+		LegacyRoot:          env("LEGACY_ROOT", "./legacy"),
+	}
+	if c.DatabaseURL == "" {
+		return c, fmt.Errorf("DATABASE_URL est requis")
+	}
+	if c.SessionSecret == "" {
+		return c, fmt.Errorf("SESSION_SECRET est requis")
+	}
+	if len(c.SessionSecret) < 32 {
+		return c, fmt.Errorf("SESSION_SECRET doit faire au moins 32 caractères")
+	}
+	return c, nil
+}
+
+func env(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
+
+func envInt(key string, def int) int {
+	if v := os.Getenv(key); v != "" {
+		n, err := strconv.Atoi(v)
+		if err == nil {
+			return n
+		}
+	}
+	return def
+}
+
+func envBool(key string, def bool) bool {
+	if v := os.Getenv(key); v != "" {
+		switch strings.ToLower(v) {
+		case "1", "true", "yes", "on":
+			return true
+		case "0", "false", "no", "off":
+			return false
+		}
+	}
+	return def
+}
+
+func envDuration(key string, def time.Duration) time.Duration {
+	if v := os.Getenv(key); v != "" {
+		d, err := time.ParseDuration(v)
+		if err == nil {
+			return d
+		}
+	}
+	return def
+}

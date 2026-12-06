@@ -1,0 +1,43 @@
+name: CI WebCard
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: webcard
+          POSTGRES_PASSWORD: postgres-ci-test-password
+          POSTGRES_DB: webcard_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U webcard"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+      - name: Tests Go
+        env:
+          TEST_DATABASE_URL: postgres://webcard:postgres-ci-test-password@localhost:5432/webcard_test?sslmode=disable
+          DATABASE_URL: postgres://webcard:postgres-ci-test-password@localhost:5432/webcard_test?sslmode=disable
+          SESSION_SECRET: test-fixture-session-secret-32-chars-xx
+        run: |
+          go test $(go list ./internal/... ./cmd/...)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Tests front
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run test -- --run
+          npm run build

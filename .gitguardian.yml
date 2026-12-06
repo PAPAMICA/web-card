@@ -1,0 +1,8 @@
+version: 2
+paths-ignore:
+  - legacy/**
+  - "**/*.gif"
+matches-ignore:
+  - name: CI fixture session (tests only)
+    match: SESSION_SECRET.*test-fixture-session
+    path: .github/workflows/ci.yml
