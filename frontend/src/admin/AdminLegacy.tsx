@@ -32,7 +32,8 @@ export default function AdminLegacy() {
 
   if (res.loading && !res.data) return <Loading />
   if (!res.data) return <ErrorBox error={res.error} onRetry={res.reload} />
-  const { cards, static_files } = res.data
+  const cards = res.data.cards ?? []
+  const static_files = res.data.static_files ?? {}
   const problems = cards.filter((c) => !c.converted && (!c.live || (c.has_original_vcard && !c.original_readable) || !c.avatar_ok)).length
 
   async function saveAssign() {
@@ -239,10 +240,12 @@ export default function AdminLegacy() {
               <ErrorBox error={preview.error} onRetry={preview.reload} />
             ) : preview.data ? (
               <>
-                {(preview.data.warnings.length > 0 || preview.data.unmapped_keys.length > 0) && (
+                {((preview.data.warnings ?? []).length > 0 || (preview.data.unmapped_keys ?? []).length > 0) && (
                   <Alert tone="warning">
-                    {preview.data.warnings.join(' · ')}
-                    {preview.data.unmapped_keys.length > 0 ? ` (${t('admin.legacy.warnUnmapped')}: ${preview.data.unmapped_keys.join(', ')})` : ''}
+                    {(preview.data.warnings ?? []).join(' · ')}
+                    {(preview.data.unmapped_keys ?? []).length > 0
+                      ? ` (${t('admin.legacy.warnUnmapped')}: ${(preview.data.unmapped_keys ?? []).join(', ')})`
+                      : ''}
                   </Alert>
                 )}
                 <div className="max-h-64 overflow-auto rounded-md border border-line">
@@ -255,7 +258,7 @@ export default function AdminLegacy() {
                       </tr>
                     </thead>
                     <tbody>
-                      {preview.data.rows.map((row, i) => (
+                      {(preview.data.rows ?? []).map((row, i) => (
                         <tr key={`${row.source}-${i}`}>
                           <td className="font-mono text-xs">{row.source}</td>
                           <td className="font-mono text-xs">

@@ -122,7 +122,7 @@ func (s *Server) handleAdminLegacyConvertPreview(w http.ResponseWriter, r *http.
 		s.storeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, pv)
+	writeJSON(w, http.StatusOK, pv.ForJSON())
 }
 
 func (s *Server) handleAdminLegacyConvert(w http.ResponseWriter, r *http.Request) {
@@ -148,7 +148,7 @@ func (s *Server) handleAdminLegacyConvert(w http.ResponseWriter, r *http.Request
 	s.audit(r, "admin.legacy_converted", "card", c.ID.String(), &v2.OrganizationID, map[string]interface{}{
 		"public_id": c.PublicID, "v2_id": v2.ID.String(), "v2_public_id": v2.PublicID,
 	})
-	writeJSON(w, http.StatusOK, map[string]interface{}{"status": "ok", "card": v2, "preview": pv})
+	writeJSON(w, http.StatusOK, map[string]interface{}{"status": "ok", "card": v2, "preview": pv.ForJSON()})
 }
 
 func (s *Server) handleAdminLegacyRevert(w http.ResponseWriter, r *http.Request) {

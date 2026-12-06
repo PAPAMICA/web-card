@@ -345,6 +345,12 @@ const frBase = {
     backApp: 'Retour au tableau de bord',
     backHome: "Retour à l'accueil",
   },
+  routeError: {
+    title: 'Une erreur est survenue',
+    text: 'Cette page a rencontré un problème. Vous pouvez réessayer ou revenir en arrière.',
+    back: 'Retour',
+    reload: 'Recharger la page',
+  },
   app: {
     logout: 'Déconnexion',
     orgSwitch: 'Organisation',

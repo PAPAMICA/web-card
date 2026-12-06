@@ -37,3 +37,35 @@ func TestBuildV2DataMapsCoreFields(t *testing.T) {
 		t.Fatal("empty output")
 	}
 }
+
+func TestPreviewJSONEncodesEmptyListFields(t *testing.T) {
+	raw := []byte(`{"firstname":"A","lastname":"B"}`)
+	legacy := &models.ContactCard{PublicID: "pid-2", Theme: "legacy", Data: raw}
+	_, pv, err := BuildV2Data(legacy, nil, "pid-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pv.Warnings) != 0 || len(pv.Unmapped) != 0 {
+		t.Fatalf("expected no warnings/unmapped, got warnings=%v unmapped=%v", pv.Warnings, pv.Unmapped)
+	}
+	b, err := json.Marshal(pv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"warnings", "unmapped_keys", "rows"} {
+		raw := m[key]
+		if len(raw) == 0 {
+			t.Fatalf("%s missing from JSON", key)
+		}
+		if raw[0] == 'n' {
+			t.Fatalf("%s encoded as null, want []", key)
+		}
+		if raw[0] != '[' {
+			t.Fatalf("%s encoded as %s, want array", key, raw)
+		}
+	}
+}
