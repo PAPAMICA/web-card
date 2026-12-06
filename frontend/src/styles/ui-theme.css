@@ -38,6 +38,8 @@
   --color-preview-frame-bg: #e2e8f0;
   --color-badge-neutral-bg: #f1f5f9;
   --color-badge-neutral-fg: #475569;
+  --color-badge-new-bg: #dbeafe;
+  --color-badge-new-fg: #1d4ed8;
 }
 
 html[data-theme='dark'] {
@@ -87,6 +89,8 @@ html[data-theme='dark'] {
   --color-preview-frame-bg: #334155;
   --color-badge-neutral-bg: #334155;
   --color-badge-neutral-fg: #e2e8f0;
+  --color-badge-new-bg: #1e3a8a;
+  --color-badge-new-fg: #bfdbfe;
 }
 
 @media (prefers-color-scheme: dark) {

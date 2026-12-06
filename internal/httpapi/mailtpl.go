@@ -142,6 +142,62 @@ func parisTZ() *time.Location {
 	return time.UTC
 }
 
+func leadFieldLabel(lang, key string) string {
+	switch key {
+	case "name":
+		return tr(lang, "Nom", "Name")
+	case "email":
+		return tr(lang, "E-mail", "Email")
+	case "phone":
+		return tr(lang, "Téléphone", "Phone")
+	case "company":
+		return tr(lang, "Société", "Company")
+	case "job":
+		return tr(lang, "Fonction", "Job title")
+	case "message":
+		return tr(lang, "Message", "Message")
+	default:
+		return key
+	}
+}
+
+// leadNotificationMail builds the card-owner notification for a new lead.
+func (s *Server) leadNotificationMail(lang, cardName string, payload map[string]interface{}, at time.Time) brandedMail {
+	company := s.cfg.LegalCompany
+	if company == "" {
+		company = "Genevois Informatique"
+	}
+	var items []string
+	for _, k := range []string{"name", "email", "phone", "company", "job", "message"} {
+		if v, ok := payload[k].(string); ok && strings.TrimSpace(v) != "" {
+			items = append(items, leadFieldLabel(lang, k)+": "+v)
+		}
+	}
+	link := strings.TrimRight(s.cfg.PublicBaseURL, "/") + "/app/leads"
+	return brandedMail{
+		Lang:      lang,
+		Company:   company,
+		Address:   s.cfg.LegalAddress,
+		Title:     tr(lang, "Nouveau contact", "New contact"),
+		Preheader: tr(lang, "Une personne vous a laissé ses coordonnées depuis votre carte « "+cardName+" ».", "Someone shared their details from your card “"+cardName+"”."),
+		Paras: []string{
+			tr(lang, "Bonjour,", "Hello,"),
+			tr(lang,
+				"Vous avez reçu un nouveau contact via le formulaire de votre carte WebCard.",
+				"You received a new contact through your WebCard form."),
+			tr(lang, "Carte : "+cardName, "Card: "+cardName),
+			tr(lang, "Reçu le "+longDate(lang, at), "Received on "+longDate(lang, at)),
+		},
+		ItemsHead: tr(lang, "Coordonnées", "Contact details"),
+		Items:     items,
+		Button:    tr(lang, "Voir mes contacts", "View my contacts"),
+		Link:      link,
+		Footer: tr(lang,
+			"Vous recevez ce message car le formulaire de contact est activé sur votre carte. Vous pouvez désactiver ces notifications dans Mon compte.",
+			"You receive this e-mail because the contact form is enabled on your card. You can turn off these notifications in your account settings."),
+	}
+}
+
 func roleLabel(lang string, role models.OrgRole) string {
 	switch role {
 	case models.RoleOwner:

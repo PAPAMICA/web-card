@@ -70,6 +70,7 @@ func (s *Server) mountAPI(api chi.Router) {
 		a.Delete("/orgs/{orgID}/webhook", s.handleDeleteWebhook)
 		a.Post("/orgs/{orgID}/webhook/test", s.handleTestWebhook)
 		a.Get("/orgs/{orgID}/contacts", s.handleListContacts)
+		a.Get("/orgs/{orgID}/contacts/summary", s.handleContactSummary)
 		a.Get("/orgs/{orgID}/contacts/export.csv", s.handleExportContactsCSV)
 		a.Get("/orgs/{orgID}/contacts/export.vcf", s.handleExportContactsVCF)
 		a.Put("/orgs/{orgID}/contacts/{contactID}", s.handleUpdateContact)

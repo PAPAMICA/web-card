@@ -217,6 +217,41 @@ func (s *Store) ListContacts(ctx context.Context, orgID uuid.UUID, cardID *uuid.
 	return out, rows.Err()
 }
 
+type ContactSummary struct {
+	Total  int `json:"total"`
+	Unseen int `json:"unseen"`
+}
+
+// ContactSummary counts contacts visible to the user in an organisation.
+// cardIDs restricts to some cards (empty slice = no restriction).
+func (s *Store) ContactSummary(ctx context.Context, orgID, userID uuid.UUID, cardIDs []uuid.UUID) (ContactSummary, error) {
+	if cardIDs == nil {
+		cardIDs = []uuid.UUID{}
+	}
+	var sum ContactSummary
+	err := s.pool.QueryRow(ctx, `
+		SELECT count(*)::int,
+			count(*) FILTER (WHERE oc.created_at > COALESCE(om.contacts_seen_at, '-infinity'::timestamptz))::int
+		FROM org_contacts oc
+		JOIN organization_members om ON om.organization_id = oc.organization_id AND om.user_id = $2
+		WHERE oc.organization_id = $1
+		  AND (cardinality($3::uuid[]) = 0 OR oc.card_id = ANY($3))`, orgID, userID, cardIDs).Scan(&sum.Total, &sum.Unseen)
+	return sum, err
+}
+
+func (s *Store) MarkContactsSeen(ctx context.Context, orgID, userID uuid.UUID) error {
+	ct, err := s.pool.Exec(ctx, `
+		UPDATE organization_members SET contacts_seen_at = now()
+		WHERE organization_id = $1 AND user_id = $2`, orgID, userID)
+	if err != nil {
+		return err
+	}
+	if ct.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	return nil
+}
+
 func (s *Store) GetContactCard(ctx context.Context, orgID, contactID uuid.UUID) (*uuid.UUID, error) {
 	var card *uuid.UUID
 	err := s.pool.QueryRow(ctx, `SELECT card_id FROM org_contacts WHERE id = $2 AND organization_id = $1`, orgID, contactID).Scan(&card)
