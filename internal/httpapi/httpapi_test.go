@@ -809,15 +809,23 @@ func TestLegacyConvertPreviewRevertAndAdminAuth(t *testing.T) {
 	expect(t, e.do("PATCH", path, map[string]interface{}{"organization_id": importOrg.ID.String()}, withCookie(ownerC)), 403, "owner assign")
 	expect(t, e.do("POST", path+"/revert", nil, withCookie(ownerC)), 403, "owner revert")
 
-	countUserCards := func() int {
+	userCardList := func() []map[string]interface{} {
 		t.Helper()
 		var list []map[string]interface{}
 		rec := e.do("GET", "/api/cards", nil, withCookie(ownerC))
 		expect(t, rec, 200, "my cards")
 		decode(t, rec, &list)
-		return len(list)
+		return list
 	}
-	before := countUserCards()
+	listHas := func(list []map[string]interface{}, cardID string) bool {
+		for _, c := range list {
+			if c["id"] == cardID {
+				return true
+			}
+		}
+		return false
+	}
+	before := len(userCardList())
 
 	expect(t, e.do("POST", path+"/convert", rawJSONBody(`{`), withCookie(admin)), 400, "malformed convert body")
 	rec := e.do("POST", path+"/convert-preview", nil, withCookie(admin))
@@ -826,6 +834,7 @@ func TestLegacyConvertPreviewRevertAndAdminAuth(t *testing.T) {
 	expect(t, rec, 200, "convert empty body")
 	var out struct {
 		Card struct {
+			ID    string `json:"id"`
 			Theme string `json:"theme"`
 		} `json:"card"`
 	}
@@ -836,16 +845,28 @@ func TestLegacyConvertPreviewRevertAndAdminAuth(t *testing.T) {
 	expect(t, e.do("GET", "/api/public/cards/"+legacyID, nil), 404, "disabled stays offline after convert")
 	expect(t, e.do("GET", "/card/"+slug, nil), 404, "disabled slug after convert")
 
-	api := e.do("GET", "/api/public/cards/"+legacyID, nil)
-	expect(t, api, 404, "still disabled by public id")
-	if after := countUserCards(); after != before+1 {
-		t.Fatalf("expected one new list entry (v2 only), before=%d after=%d", before, after)
+	list := userCardList()
+	if len(list) != before {
+		t.Fatalf("Mes cartes count after convert: before=%d after=%d (legacy masquée, v2 ajoutée)", before, len(list))
+	}
+	if listHas(list, legacy.ID.String()) {
+		t.Fatal("legacy convertie encore listée dans Mes cartes")
+	}
+	if !listHas(list, out.Card.ID) {
+		t.Fatal("carte v2 absente de Mes cartes après conversion")
 	}
 
 	expect(t, e.do("POST", path+"/revert", nil, withCookie(admin)), 200, "revert")
 	expect(t, e.do("GET", "/api/public/cards/"+legacyID, nil), 404, "legacy still disabled after revert")
-	if countUserCards() != before {
-		t.Fatal("converted legacy row reappeared in Mes cartes after revert")
+	list = userCardList()
+	if len(list) != before {
+		t.Fatalf("Mes cartes count after revert: want %d got %d", before, len(list))
+	}
+	if !listHas(list, legacy.ID.String()) {
+		t.Fatal("carte legacy absente de Mes cartes après revert")
+	}
+	if listHas(list, out.Card.ID) {
+		t.Fatal("carte v2 encore listée après revert")
 	}
 
 	must(t, e.st.SetCardDisabled(ctx, legacy.ID, false))
