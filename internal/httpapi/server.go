@@ -5,6 +5,7 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -184,6 +185,16 @@ func readJSON(r *http.Request, v interface{}) error {
 	return json.NewDecoder(r.Body).Decode(v)
 }
 
+// readJSONObject decodes JSON into v. An empty body (io.EOF) is treated as {}.
+func readJSONObject(r *http.Request, v interface{}) error {
+	defer r.Body.Close()
+	err := json.NewDecoder(r.Body).Decode(v)
+	if err != nil && errors.Is(err, io.EOF) {
+		return nil
+	}
+	return err
+}
+
 func (s *Server) internalError(w http.ResponseWriter, r *http.Request, err error) {
 	s.log.Error("request failed", "path", r.URL.Path, "request_id", middleware.GetReqID(r.Context()), "err", err)
 	jsonError(w, http.StatusInternalServerError, "internal", "erreur interne")
@@ -264,7 +275,7 @@ func (s *Server) cardPublicURL(c *models.ContactCard) string {
 	if c.Slug != nil {
 		slug = *c.Slug
 	}
-	return share.CardURL(s.cfg.PublicBaseURL, c.PublicID, slug)
+	return share.CardURL(s.cfg.PublicBaseURL, c.PublicPathID(), slug)
 }
 
 func (s *Server) cardEmbedURL(c *models.ContactCard) string {
@@ -272,7 +283,7 @@ func (s *Server) cardEmbedURL(c *models.ContactCard) string {
 	if c.Slug != nil {
 		slug = *c.Slug
 	}
-	return share.EmbedURL(s.cfg.PublicBaseURL, c.PublicID, slug)
+	return share.EmbedURL(s.cfg.PublicBaseURL, c.PublicPathID(), slug)
 }
 
 func (s *Server) cardVCardURL(c *models.ContactCard) string {
@@ -280,7 +291,7 @@ func (s *Server) cardVCardURL(c *models.ContactCard) string {
 	if c.Slug != nil {
 		slug = *c.Slug
 	}
-	return share.VCardURL(s.cfg.PublicBaseURL, c.PublicID, slug)
+	return share.VCardURL(s.cfg.PublicBaseURL, c.PublicPathID(), slug)
 }
 
 func (s *Server) cardPermanentURL(c *models.ContactCard) string {

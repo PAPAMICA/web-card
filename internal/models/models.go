@@ -102,6 +102,24 @@ type ContactCard struct {
 	OrganizationName string     `json:"organization_name,omitempty"`
 	OrgDisabledAt    *time.Time `json:"-"`
 	OwnerEmail       string     `json:"owner_email,omitempty"`
+
+	LegacyConvertedAt *time.Time `json:"legacy_converted_at,omitempty"`
+	LegacyConvertedTo *uuid.UUID `json:"legacy_converted_to,omitempty"`
+	LegacyFromID      *uuid.UUID `json:"legacy_from_id,omitempty"`
+	PublicURLID       string     `json:"public_url_id,omitempty"`
+}
+
+// PublicPathID is the identifier used in public URLs (/id/...). Converted v2 cards
+// keep the historical legacy public id for QR codes and printed links.
+func (c *ContactCard) PublicPathID() string {
+	if c.PublicURLID != "" {
+		return c.PublicURLID
+	}
+	return c.PublicID
+}
+
+func (c *ContactCard) IsLegacyConverted() bool {
+	return c.LegacyConvertedTo != nil
 }
 
 func (c *ContactCard) IsLegacy() bool { return c.Source == SourceLegacyImport }

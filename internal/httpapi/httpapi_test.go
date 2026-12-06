@@ -100,6 +100,9 @@ func (e *env) importLegacy() {
 
 type reqOpt func(*http.Request)
 
+// rawJSONBody sends a literal JSON payload (not json.Marshal-wrapped).
+type rawJSONBody string
+
 func withCookie(c *http.Cookie) reqOpt { return func(r *http.Request) { r.AddCookie(c) } }
 func withHeader(k, v string) reqOpt    { return func(r *http.Request) { r.Header.Set(k, v) } }
 
@@ -115,6 +118,9 @@ func (e *env) do(method, path string, body interface{}, opts ...reqOpt) *httptes
 	case *multipartBody:
 		rdr = &b.buf
 		ct = b.ct
+	case rawJSONBody:
+		rdr = strings.NewReader(string(b))
+		ct = "application/json"
 	default:
 		raw, _ := json.Marshal(b)
 		rdr = bytes.NewReader(raw)
@@ -770,6 +776,118 @@ func TestSuperAdminManagesLegacyCards(t *testing.T) {
 		}
 	}
 	expect(t, e.do("DELETE", "/api/cards/"+id, nil, withCookie(admin)), 200, "super-admin deletes legacy card")
+}
+
+func TestLegacyConvertPreviewRevertAndAdminAuth(t *testing.T) {
+	e := newEnv(t)
+	e.importLegacy()
+	ctx := context.Background()
+	_, admin := e.user("contact@genevois-informatique.com", true)
+	owner, ownerC := e.user("owner@example.com", false)
+
+	legacy, err := e.st.GetCardByPublicID(ctx, legacyID)
+	must(t, err)
+	importOrg, _ := e.st.GetOrganizationByName(ctx, "Importé")
+	must(t, e.st.AddOrgMember(ctx, importOrg.ID, owner.ID, models.RoleOwner))
+
+	origVCF, _ := os.ReadFile(filepath.Join(e.fixture, legacyID, "vcard.vcf"))
+	path := "/api/admin/legacy/" + legacy.ID.String()
+	slug := "legacy-jeanne"
+	must(t, e.st.UpdateCard(ctx, legacy.ID, store.CardUpdate{
+		Label: legacy.Label, Theme: legacy.Theme, ColorMode: legacy.ColorMode, Color1: legacy.Color1, Color2: legacy.Color2,
+		Data: legacy.Data, Wallet: legacy.Wallet, Slug: &slug, Profile: legacy.Profile, FontFamily: legacy.FontFamily,
+		KeepPristine: true,
+	}))
+	must(t, e.st.SetCardDisabled(ctx, legacy.ID, true))
+	expect(t, e.do("GET", "/api/public/cards/"+legacyID, nil), 404, "disabled legacy public")
+
+	for _, p := range []string{path + "/convert-preview", path + "/convert", path + "/revert"} {
+		expect(t, e.do("POST", p, nil), 401, "anonymous "+p)
+	}
+	expect(t, e.do("PATCH", path, map[string]interface{}{"organization_id": importOrg.ID.String()}), 401, "anonymous assign")
+	expect(t, e.do("POST", path+"/convert-preview", nil, withCookie(ownerC)), 403, "owner preview")
+	expect(t, e.do("POST", path+"/convert", nil, withCookie(ownerC)), 403, "owner convert")
+	expect(t, e.do("PATCH", path, map[string]interface{}{"organization_id": importOrg.ID.String()}, withCookie(ownerC)), 403, "owner assign")
+	expect(t, e.do("POST", path+"/revert", nil, withCookie(ownerC)), 403, "owner revert")
+
+	userCardList := func() []map[string]interface{} {
+		t.Helper()
+		var list []map[string]interface{}
+		rec := e.do("GET", "/api/cards", nil, withCookie(ownerC))
+		expect(t, rec, 200, "my cards")
+		decode(t, rec, &list)
+		return list
+	}
+	listHas := func(list []map[string]interface{}, cardID string) bool {
+		for _, c := range list {
+			if c["id"] == cardID {
+				return true
+			}
+		}
+		return false
+	}
+	before := len(userCardList())
+
+	expect(t, e.do("POST", path+"/convert", rawJSONBody(`{`), withCookie(admin)), 400, "malformed convert body")
+	rec := e.do("POST", path+"/convert-preview", nil, withCookie(admin))
+	expect(t, rec, 200, "preview")
+	rec = e.do("POST", path+"/convert", nil, withCookie(admin))
+	expect(t, rec, 200, "convert empty body")
+	var out struct {
+		Card struct {
+			ID    string `json:"id"`
+			Theme string `json:"theme"`
+		} `json:"card"`
+	}
+	decode(t, rec, &out)
+	if out.Card.Theme != "modern" {
+		t.Fatalf("expected modern theme, got %s", out.Card.Theme)
+	}
+	expect(t, e.do("GET", "/api/public/cards/"+legacyID, nil), 404, "disabled stays offline after convert")
+	expect(t, e.do("GET", "/card/"+slug, nil), 404, "disabled slug after convert")
+
+	list := userCardList()
+	if len(list) != before {
+		t.Fatalf("Mes cartes count after convert: before=%d after=%d (legacy masquée, v2 ajoutée)", before, len(list))
+	}
+	if listHas(list, legacy.ID.String()) {
+		t.Fatal("legacy convertie encore listée dans Mes cartes")
+	}
+	if !listHas(list, out.Card.ID) {
+		t.Fatal("carte v2 absente de Mes cartes après conversion")
+	}
+
+	expect(t, e.do("POST", path+"/revert", nil, withCookie(admin)), 200, "revert")
+	expect(t, e.do("GET", "/api/public/cards/"+legacyID, nil), 404, "legacy still disabled after revert")
+	list = userCardList()
+	if len(list) != before {
+		t.Fatalf("Mes cartes count after revert: want %d got %d", before, len(list))
+	}
+	if !listHas(list, legacy.ID.String()) {
+		t.Fatal("carte legacy absente de Mes cartes après revert")
+	}
+	if listHas(list, out.Card.ID) {
+		t.Fatal("carte v2 encore listée après revert")
+	}
+
+	must(t, e.st.SetCardDisabled(ctx, legacy.ID, false))
+	if got := e.do("GET", "/"+legacyID+"/vcard.vcf", nil).Body.Bytes(); !bytes.Equal(got, origVCF) {
+		t.Fatal("legacy vcard not byte-identical after revert when re-enabled")
+	}
+	expect(t, e.do("POST", path+"/convert", nil, withCookie(admin)), 200, "re-convert after revert")
+	var pub2 map[string]interface{}
+	rec = e.do("GET", "/api/public/cards/"+legacyID, nil)
+	expect(t, rec, 200, "public after re-convert")
+	decode(t, rec, &pub2)
+	if pub2["theme"] != "modern" {
+		t.Fatalf("re-convert theme: %v", pub2["theme"])
+	}
+	rec = e.do("GET", "/api/public/cards/"+slug, nil)
+	expect(t, rec, 200, "slug serves v2 after re-convert")
+	decode(t, rec, &pub2)
+	if pub2["theme"] != "modern" {
+		t.Fatalf("slug route still served legacy: %v", pub2["theme"])
+	}
 }
 
 // Mutations use native verbs; X-HTTP-Method-Override is a restricted header for the

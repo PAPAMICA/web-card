@@ -141,6 +141,8 @@ html[data-theme='dark'] {
     --color-preview-frame-bg: #334155;
     --color-badge-neutral-bg: #334155;
     --color-badge-neutral-fg: #e2e8f0;
+    --color-badge-new-bg: #1e3a8a;
+    --color-badge-new-fg: #bfdbfe;
   }
 }
 

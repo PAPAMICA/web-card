@@ -39,33 +39,34 @@ type cardView struct {
 	Brand     *models.OrgBrand       `json:"brand,omitempty"`
 }
 
-func fileURL(publicID, path string, ts time.Time) string {
-	return fmt.Sprintf("/%s/assets/%s?v=%d", publicID, url.PathEscape(filepath.Base(path)), ts.Unix())
+func fileURL(pathID, path string, ts time.Time) string {
+	return fmt.Sprintf("/%s/assets/%s?v=%d", pathID, url.PathEscape(filepath.Base(path)), ts.Unix())
 }
 
 func (s *Server) assetsOf(c *models.ContactCard, d carddata.Data, brand *models.OrgBrand) cardAssets {
+	pathID := c.PublicPathID()
 	var a cardAssets
 	if c.AvatarPath != nil && *c.AvatarPath != "" {
-		a.Avatar = fileURL(c.PublicID, *c.AvatarPath, c.UpdatedAt)
-	} else if v := carddata.Str(d, "avatar"); strings.HasPrefix(v, "/"+c.PublicID+"/assets/") {
+		a.Avatar = fileURL(pathID, *c.AvatarPath, c.UpdatedAt)
+	} else if v := carddata.Str(d, "avatar"); strings.HasPrefix(v, "/"+pathID+"/assets/") {
 		a.Avatar = v
 	}
 	if c.WelcomePath != nil && *c.WelcomePath != "" {
-		a.Welcome = fileURL(c.PublicID, *c.WelcomePath, c.UpdatedAt)
-	} else if v := carddata.Str(d, "welcome_screen"); strings.HasPrefix(v, "/"+c.PublicID+"/assets/") {
+		a.Welcome = fileURL(pathID, *c.WelcomePath, c.UpdatedAt)
+	} else if v := carddata.Str(d, "welcome_screen"); strings.HasPrefix(v, "/"+pathID+"/assets/") {
 		a.Welcome = v
 	}
 	if c.LogoPath != nil && *c.LogoPath != "" {
-		a.Logo = fileURL(c.PublicID, *c.LogoPath, c.UpdatedAt)
+		a.Logo = fileURL(pathID, *c.LogoPath, c.UpdatedAt)
 	}
 	if c.LogoDarkPath != nil && *c.LogoDarkPath != "" && a.Logo != "" {
-		a.LogoDark = fileURL(c.PublicID, *c.LogoDarkPath, c.UpdatedAt)
+		a.LogoDark = fileURL(pathID, *c.LogoDarkPath, c.UpdatedAt)
 	}
 	if usesBrandLogo(c, brand) {
 		a.Logo, a.LogoDark = brand.LogoURL, brand.LogoDarkURL
 	}
 	if c.BannerPath != nil && *c.BannerPath != "" {
-		a.Banner = fileURL(c.PublicID, *c.BannerPath, c.UpdatedAt)
+		a.Banner = fileURL(pathID, *c.BannerPath, c.UpdatedAt)
 	}
 	return a
 }
