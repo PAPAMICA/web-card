@@ -26,6 +26,16 @@ type Config struct {
 	RateLimitAuthPerMin int
 	ServeLegacyStatic   bool
 	LegacyRoot          string
+
+	ApplePassTypeID      string
+	AppleTeamID          string
+	ApplePassCertPath    string
+	ApplePassKeyPath     string
+	ApplePassKeyPassword string
+	AppleWWDRCertPath    string
+
+	GoogleWalletIssuerID   string
+	GoogleWalletSAKeyPath  string
 }
 
 func Load() (Config, error) {
@@ -47,6 +57,16 @@ func Load() (Config, error) {
 		RateLimitAuthPerMin: envInt("RATE_LIMIT_AUTH_PER_MIN", 5),
 		ServeLegacyStatic:   envBool("SERVE_LEGACY_DEMO", true),
 		LegacyRoot:          env("LEGACY_ROOT", "./legacy"),
+
+		ApplePassTypeID:      env("APPLE_PASS_TYPE_ID", ""),
+		AppleTeamID:          env("APPLE_TEAM_ID", ""),
+		ApplePassCertPath:    env("APPLE_PASS_CERT_PATH", ""),
+		ApplePassKeyPath:     env("APPLE_PASS_KEY_PATH", ""),
+		ApplePassKeyPassword: env("APPLE_PASS_KEY_PASSWORD", ""),
+		AppleWWDRCertPath:    env("APPLE_WWDR_CERT_PATH", ""),
+
+		GoogleWalletIssuerID:  env("GOOGLE_WALLET_ISSUER_ID", ""),
+		GoogleWalletSAKeyPath: env("GOOGLE_WALLET_SA_KEY_PATH", ""),
 	}
 	if c.DatabaseURL == "" {
 		return c, fmt.Errorf("DATABASE_URL est requis")
@@ -58,6 +78,15 @@ func Load() (Config, error) {
 		return c, fmt.Errorf("SESSION_SECRET doit faire au moins 32 caractères")
 	}
 	return c, nil
+}
+
+func (c Config) AppleWalletEnabled() bool {
+	return c.ApplePassTypeID != "" && c.AppleTeamID != "" &&
+		c.ApplePassCertPath != "" && c.ApplePassKeyPath != "" && c.AppleWWDRCertPath != ""
+}
+
+func (c Config) GoogleWalletEnabled() bool {
+	return c.GoogleWalletIssuerID != "" && c.GoogleWalletSAKeyPath != ""
 }
 
 func env(key, def string) string {

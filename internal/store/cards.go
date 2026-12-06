@@ -11,27 +11,30 @@ import (
 	"github.com/PAPAMICA/web-card/internal/models"
 )
 
-func (s *Store) CreateCard(ctx context.Context, orgID uuid.UUID, publicID uuid.UUID, theme models.CardTheme, color1, color2 string, data json.RawMessage) (*models.ContactCard, error) {
+const cardSelectCols = `id, organization_id, public_id, slug, theme, color_mode, color1, color2, data, wallet,
+	avatar_path, welcome_path, view_count, download_count, created_at, updated_at`
+
+func scanCard(row pgx.Row) (models.ContactCard, error) {
 	var c models.ContactCard
-	err := s.pool.QueryRow(ctx, `
-		INSERT INTO contact_cards (organization_id, public_id, theme, color1, color2, data)
-		VALUES ($1, $2, $3, $4, $5, $6)
-		RETURNING id, organization_id, public_id, slug, theme, color_mode, color1, color2, data,
-			avatar_path, welcome_path, view_count, download_count, created_at, updated_at`,
-		orgID, publicID, theme, color1, color2, data).
-		Scan(&c.ID, &c.OrganizationID, &c.PublicID, &c.Slug, &c.Theme, &c.ColorMode, &c.Color1, &c.Color2, &c.Data,
-			&c.AvatarPath, &c.WelcomePath, &c.ViewCount, &c.DownloadCount, &c.CreatedAt, &c.UpdatedAt)
+	err := row.Scan(&c.ID, &c.OrganizationID, &c.PublicID, &c.Slug, &c.Theme, &c.ColorMode, &c.Color1, &c.Color2, &c.Data,
+		&c.Wallet, &c.AvatarPath, &c.WelcomePath, &c.ViewCount, &c.DownloadCount, &c.CreatedAt, &c.UpdatedAt)
+	return c, err
+}
+
+func (s *Store) CreateCard(ctx context.Context, orgID uuid.UUID, publicID uuid.UUID, theme models.CardTheme, color1, color2 string, data json.RawMessage) (*models.ContactCard, error) {
+	wallet, _ := json.Marshal(models.DefaultWalletPassStyle(color1, color2))
+	row := s.pool.QueryRow(ctx, `
+		INSERT INTO contact_cards (organization_id, public_id, theme, color1, color2, data, wallet)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		RETURNING `+cardSelectCols,
+		orgID, publicID, theme, color1, color2, data, wallet)
+	c, err := scanCard(row)
 	return &c, err
 }
 
 func (s *Store) GetCardByPublicID(ctx context.Context, publicID uuid.UUID) (*models.ContactCard, error) {
-	var c models.ContactCard
-	err := s.pool.QueryRow(ctx, `
-		SELECT id, organization_id, public_id, slug, theme, color_mode, color1, color2, data,
-			avatar_path, welcome_path, view_count, download_count, created_at, updated_at
-		FROM contact_cards WHERE public_id = $1`, publicID).
-		Scan(&c.ID, &c.OrganizationID, &c.PublicID, &c.Slug, &c.Theme, &c.ColorMode, &c.Color1, &c.Color2, &c.Data,
-			&c.AvatarPath, &c.WelcomePath, &c.ViewCount, &c.DownloadCount, &c.CreatedAt, &c.UpdatedAt)
+	row := s.pool.QueryRow(ctx, `SELECT `+cardSelectCols+` FROM contact_cards WHERE public_id = $1`, publicID)
+	c, err := scanCard(row)
 	if err != nil {
 		return nil, err
 	}
@@ -39,13 +42,8 @@ func (s *Store) GetCardByPublicID(ctx context.Context, publicID uuid.UUID) (*mod
 }
 
 func (s *Store) GetCardBySlug(ctx context.Context, slug string) (*models.ContactCard, error) {
-	var c models.ContactCard
-	err := s.pool.QueryRow(ctx, `
-		SELECT id, organization_id, public_id, slug, theme, color_mode, color1, color2, data,
-			avatar_path, welcome_path, view_count, download_count, created_at, updated_at
-		FROM contact_cards WHERE slug = $1`, slug).
-		Scan(&c.ID, &c.OrganizationID, &c.PublicID, &c.Slug, &c.Theme, &c.ColorMode, &c.Color1, &c.Color2, &c.Data,
-			&c.AvatarPath, &c.WelcomePath, &c.ViewCount, &c.DownloadCount, &c.CreatedAt, &c.UpdatedAt)
+	row := s.pool.QueryRow(ctx, `SELECT `+cardSelectCols+` FROM contact_cards WHERE slug = $1`, slug)
+	c, err := scanCard(row)
 	if err != nil {
 		return nil, err
 	}
@@ -53,10 +51,7 @@ func (s *Store) GetCardBySlug(ctx context.Context, slug string) (*models.Contact
 }
 
 func (s *Store) ListOrgCards(ctx context.Context, orgID uuid.UUID) ([]models.ContactCard, error) {
-	rows, err := s.pool.Query(ctx, `
-		SELECT id, organization_id, public_id, slug, theme, color_mode, color1, color2, data,
-			avatar_path, welcome_path, view_count, download_count, created_at, updated_at
-		FROM contact_cards WHERE organization_id = $1 ORDER BY updated_at DESC`, orgID)
+	rows, err := s.pool.Query(ctx, `SELECT `+cardSelectCols+` FROM contact_cards WHERE organization_id = $1 ORDER BY updated_at DESC`, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -65,10 +60,7 @@ func (s *Store) ListOrgCards(ctx context.Context, orgID uuid.UUID) ([]models.Con
 }
 
 func (s *Store) ListAllCards(ctx context.Context) ([]models.ContactCard, error) {
-	rows, err := s.pool.Query(ctx, `
-		SELECT id, organization_id, public_id, slug, theme, color_mode, color1, color2, data,
-			avatar_path, welcome_path, view_count, download_count, created_at, updated_at
-		FROM contact_cards ORDER BY updated_at DESC LIMIT 500`)
+	rows, err := s.pool.Query(ctx, `SELECT `+cardSelectCols+` FROM contact_cards ORDER BY updated_at DESC LIMIT 500`)
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +73,7 @@ func scanCards(rows pgx.Rows) ([]models.ContactCard, error) {
 	for rows.Next() {
 		var c models.ContactCard
 		if err := rows.Scan(&c.ID, &c.OrganizationID, &c.PublicID, &c.Slug, &c.Theme, &c.ColorMode, &c.Color1, &c.Color2, &c.Data,
-			&c.AvatarPath, &c.WelcomePath, &c.ViewCount, &c.DownloadCount, &c.CreatedAt, &c.UpdatedAt); err != nil {
+			&c.Wallet, &c.AvatarPath, &c.WelcomePath, &c.ViewCount, &c.DownloadCount, &c.CreatedAt, &c.UpdatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -89,11 +81,11 @@ func scanCards(rows pgx.Rows) ([]models.ContactCard, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) UpdateCard(ctx context.Context, cardID uuid.UUID, theme models.CardTheme, colorMode, color1, color2 string, data json.RawMessage, slug *string) error {
+func (s *Store) UpdateCard(ctx context.Context, cardID uuid.UUID, theme models.CardTheme, colorMode, color1, color2 string, data, wallet json.RawMessage, slug *string) error {
 	ct, err := s.pool.Exec(ctx, `
 		UPDATE contact_cards SET
-			theme = $2, color_mode = $3, color1 = $4, color2 = $5, data = $6, slug = $7, updated_at = now()
-		WHERE id = $1`, cardID, theme, colorMode, color1, color2, data, slug)
+			theme = $2, color_mode = $3, color1 = $4, color2 = $5, data = $6, wallet = $7, slug = $8, updated_at = now()
+		WHERE id = $1`, cardID, theme, colorMode, color1, color2, data, wallet, slug)
 	if err != nil {
 		return err
 	}
@@ -121,10 +113,10 @@ func (s *Store) IncCardDownload(ctx context.Context, publicID uuid.UUID) error {
 }
 
 func (s *Store) UpsertCardByPublicID(ctx context.Context, orgID, publicID uuid.UUID, theme models.CardTheme, color1, color2 string, data json.RawMessage, avatarPath, welcomePath *string) (*models.ContactCard, error) {
-	var c models.ContactCard
-	err := s.pool.QueryRow(ctx, `
-		INSERT INTO contact_cards (organization_id, public_id, theme, color1, color2, data, avatar_path, welcome_path)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+	wallet, _ := json.Marshal(models.DefaultWalletPassStyle(color1, color2))
+	row := s.pool.QueryRow(ctx, `
+		INSERT INTO contact_cards (organization_id, public_id, theme, color1, color2, data, wallet, avatar_path, welcome_path)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		ON CONFLICT (public_id) DO UPDATE SET
 			organization_id = EXCLUDED.organization_id,
 			theme = EXCLUDED.theme,
@@ -134,11 +126,9 @@ func (s *Store) UpsertCardByPublicID(ctx context.Context, orgID, publicID uuid.U
 			avatar_path = COALESCE(EXCLUDED.avatar_path, contact_cards.avatar_path),
 			welcome_path = COALESCE(EXCLUDED.welcome_path, contact_cards.welcome_path),
 			updated_at = now()
-		RETURNING id, organization_id, public_id, slug, theme, color_mode, color1, color2, data,
-			avatar_path, welcome_path, view_count, download_count, created_at, updated_at`,
-		orgID, publicID, theme, color1, color2, data, avatarPath, welcomePath).
-		Scan(&c.ID, &c.OrganizationID, &c.PublicID, &c.Slug, &c.Theme, &c.ColorMode, &c.Color1, &c.Color2, &c.Data,
-			&c.AvatarPath, &c.WelcomePath, &c.ViewCount, &c.DownloadCount, &c.CreatedAt, &c.UpdatedAt)
+		RETURNING `+cardSelectCols,
+		orgID, publicID, theme, color1, color2, data, wallet, avatarPath, welcomePath)
+	c, err := scanCard(row)
 	if err != nil {
 		return nil, err
 	}
@@ -146,13 +136,8 @@ func (s *Store) UpsertCardByPublicID(ctx context.Context, orgID, publicID uuid.U
 }
 
 func (s *Store) GetCard(ctx context.Context, cardID uuid.UUID) (*models.ContactCard, error) {
-	var c models.ContactCard
-	err := s.pool.QueryRow(ctx, `
-		SELECT id, organization_id, public_id, slug, theme, color_mode, color1, color2, data,
-			avatar_path, welcome_path, view_count, download_count, created_at, updated_at
-		FROM contact_cards WHERE id = $1`, cardID).
-		Scan(&c.ID, &c.OrganizationID, &c.PublicID, &c.Slug, &c.Theme, &c.ColorMode, &c.Color1, &c.Color2, &c.Data,
-			&c.AvatarPath, &c.WelcomePath, &c.ViewCount, &c.DownloadCount, &c.CreatedAt, &c.UpdatedAt)
+	row := s.pool.QueryRow(ctx, `SELECT `+cardSelectCols+` FROM contact_cards WHERE id = $1`, cardID)
+	c, err := scanCard(row)
 	if err != nil {
 		return nil, err
 	}

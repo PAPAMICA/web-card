@@ -3,6 +3,8 @@ import { Link, useParams } from 'react-router-dom'
 import { CardPreview } from '../components/CardPreview'
 import { ChannelsEditor, parseChannels } from '../components/CardEditorSections'
 import { WelcomeEditor } from '../components/CardEditorSections'
+import { WalletEditor } from '../components/WalletEditor'
+import { parseWallet, type WalletStyle } from '../lib/wallet'
 import { client, type ContactCard } from '../api/client'
 
 const fields = [
@@ -14,6 +16,7 @@ export function CardEditor() {
   const { cardId } = useParams()
   const [card, setCard] = useState<ContactCard | null>(null)
   const [data, setData] = useState<Record<string, unknown>>({})
+  const [wallet, setWallet] = useState<WalletStyle>(parseWallet(null, '#0288d1', '#64b5f6'))
 
   useEffect(() => {
     if (!cardId) return
@@ -22,6 +25,7 @@ export function CardEditor() {
         const c = await client.getCard(cardId)
         setCard(c)
         setData(c.data ?? {})
+        setWallet(parseWallet(c.wallet, c.color1, c.color2))
       } catch {
         const orgs = await client.orgs()
         for (const o of orgs) {
@@ -30,6 +34,7 @@ export function CardEditor() {
           if (found) {
             setCard(found)
             setData(found.data ?? {})
+            setWallet(parseWallet(found.wallet, found.color1, found.color2))
             break
           }
         }
@@ -60,6 +65,7 @@ export function CardEditor() {
       color1: card.color1,
       color2: card.color2,
       data: payload,
+      wallet,
     })
     setCard(updated)
     setData(updated.data ?? payload)
@@ -113,6 +119,14 @@ export function CardEditor() {
           <label>Écran accueil<input type="file" accept="image/*" onChange={(e) => e.target.files?.[0] && void upload('welcome', e.target.files[0])} /></label>
         </div>
         <WelcomeEditor data={data} onChange={patchData} />
+        <WalletEditor
+          wallet={wallet}
+          color1={card.color1}
+          color2={card.color2}
+          displayName={`${String(data.firstname ?? '')} ${String(data.lastname ?? '')}`.trim()}
+          company={String(data.company ?? '')}
+          onChange={setWallet}
+        />
         <ChannelsEditor
           data={data}
           onChange={(channels) => patchData({ code: { channels } })}

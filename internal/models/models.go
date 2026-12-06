@@ -54,6 +54,7 @@ type ContactCard struct {
 	Color1         string          `json:"color1"`
 	Color2         string          `json:"color2"`
 	Data           json.RawMessage `json:"data"`
+	Wallet         json.RawMessage `json:"wallet"`
 	AvatarPath     *string         `json:"avatar_path,omitempty"`
 	WelcomePath    *string         `json:"welcome_path,omitempty"`
 	ViewCount      int64           `json:"view_count"`

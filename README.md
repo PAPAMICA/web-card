@@ -109,6 +109,34 @@ Exemple de labels (à adapter) :
 
 Les URLs historiques `https://web-card.fr/<uuid>/`, `.../vcard.vcf` et `.../json_data.js` sont gérées par l’API.
 
+## Apple Wallet et Google Wallet
+
+Les boutons **Ajouter à Apple Wallet** / **Google Wallet** n’apparaissent que si la configuration serveur est complète (`GET /api/wallet/capabilities`).
+
+### Apple Wallet
+
+1. Rejoindre le [Apple Developer Program](https://developer.apple.com/programs/).
+2. Créer un identifiant **Pass Type ID** (Certificates, Identifiers & Profiles → Identifiers → Pass Type IDs).
+3. Générer un certificat **Pass Type ID** (télécharger le `.cer`, convertir en PEM).
+4. Exporter la clé privée (`.p12` ou `.key`) et noter le mot de passe.
+5. Télécharger le certificat intermédiaire **Apple WWDR** (G4) sur [Apple PKI](https://www.apple.com/certificateauthority/).
+6. Monter les fichiers sur le serveur et renseigner `APPLE_PASS_TYPE_ID`, `APPLE_TEAM_ID`, `APPLE_PASS_CERT_PATH`, `APPLE_PASS_KEY_PATH`, `APPLE_PASS_KEY_PASSWORD`, `APPLE_WWDR_CERT_PATH`.
+
+Téléchargement public : `https://<domaine>/<uuid>/wallet.pkpass` (pass générique, QR vers la carte web).
+
+### Google Wallet
+
+1. Créer un projet [Google Cloud](https://console.cloud.google.com/) et activer l’API **Google Wallet**.
+2. Dans la [Google Pay & Wallet Console](https://pay.google.com/business/console/), créer un émetteur et noter l’**Issuer ID**.
+3. Créer un compte de service (IAM) avec accès Wallet, télécharger la clé JSON.
+4. Renseigner `GOOGLE_WALLET_ISSUER_ID` et `GOOGLE_WALLET_SA_KEY_PATH`.
+
+Lien « Enregistrer » : `GET /api` → `/<uuid>/wallet/google` renvoie `{ "url": "https://pay.google.com/gp/v/save/..." }`.
+
+### Personnalisation
+
+Dans l’éditeur de fiche : thème du pass (classique, moderne, minimal, sombre) et couleurs fond / texte / labels, avec aperçu.
+
 ## Sécurité
 
 - CSP stricte côté application (pas de `style=` inline ; polices système embarquées).

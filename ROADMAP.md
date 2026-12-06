@@ -11,9 +11,11 @@
 - Signatures : **3 modèles**, préremplissage via `?card=<uuid>`, copier / télécharger HTML
 - **Plans / quotas** en base (free, starter, business, enterprise) — enforcement à la création de fiche, admin assignation plan
 - Import `webcard import-legacy`, routes publiques UUID, vCard, docker, CI manuelle, tests Go + Vitest
+- **Apple Wallet** (`.pkpass` signé) et **Google Wallet** (JWT Save to Wallet), thèmes/couleurs éditeur, boutons conditionnels
 
 ## Reste / améliorations
 
+- Revue Google Wallet en production (`reviewStatus` classe générique)
 - Parité pixel-perfect Classique (animations FAB legacy, socialShareKit complet)
 - Éditeur : crop avatar, zoom avatar_extra, slug public
 - QR : marge / correction d’erreur exposées dans l’UI

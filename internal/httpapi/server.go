@@ -77,6 +77,7 @@ func (s *Server) Router() http.Handler {
 		api.With(s.requireAuth, s.requireSuperAdmin).Get("/admin/users", s.handleAdminUsers)
 		api.With(s.requireAuth, s.requireSuperAdmin).Post("/admin/invitations", s.handleAdminInvite)
 		api.With(s.requireAuth, s.requireSuperAdmin).Get("/admin/cards", s.handleAdminCards)
+		s.patchWalletHandlers(api)
 	})
 
 	// Legacy demo at /legacy/
@@ -93,6 +94,8 @@ func (s *Server) Router() http.Handler {
 	r.Get(pub+"/vcard.vcf", s.handlePublicVCard)
 	r.Get(pub+"/card.css", s.handlePublicCardCSS)
 	r.Get(pub+"/json_data.js", s.handlePublicJSONData)
+	r.Get(pub+"/wallet.pkpass", s.handlePublicApplePass)
+	r.Get(pub+"/wallet/google", s.handlePublicGoogleWallet)
 	r.Get(pub+"/assets/*", s.handlePublicAssets)
 	r.Get(pub, s.handlePublicCardRedirect)
 	r.Get(pub+"/*", s.handlePublicCardRedirect)
@@ -291,6 +294,7 @@ func (s *Server) handleUpdateCard(w http.ResponseWriter, r *http.Request) {
 		Color1    string           `json:"color1"`
 		Color2    string           `json:"color2"`
 		Data      json.RawMessage  `json:"data"`
+		Wallet    json.RawMessage  `json:"wallet"`
 		Slug      *string          `json:"slug"`
 	}
 	if err := readJSON(r, &body); err != nil {
@@ -312,7 +316,10 @@ func (s *Server) handleUpdateCard(w http.ResponseWriter, r *http.Request) {
 	if len(body.Data) == 0 {
 		body.Data = card.Data
 	}
-	if err := s.store.UpdateCard(r.Context(), cardID, body.Theme, body.ColorMode, body.Color1, body.Color2, body.Data, body.Slug); err != nil {
+	if len(body.Wallet) == 0 {
+		body.Wallet = card.Wallet
+	}
+	if err := s.store.UpdateCard(r.Context(), cardID, body.Theme, body.ColorMode, body.Color1, body.Color2, body.Data, body.Wallet, body.Slug); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "mise à jour échouée"})
 		return
 	}

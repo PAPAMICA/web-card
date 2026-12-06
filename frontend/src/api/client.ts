@@ -15,6 +15,7 @@ export type ContactCard = {
   color1: string
   color2: string
   data: Record<string, unknown>
+  wallet?: Record<string, unknown>
   view_count: number
   download_count: number
 }
@@ -66,4 +67,5 @@ export const client = {
   adminPlans: () => api<{ id: string; name: string; max_cards: number }[]>('/api/admin/plans'),
   adminSetPlan: (orgId: string, plan_id: string) =>
     api<unknown>(`/api/admin/orgs/${orgId}/plan`, { method: 'PATCH', body: JSON.stringify({ plan_id }) }),
+  walletCapabilities: () => api<{ apple: boolean; google: boolean }>('/api/wallet/capabilities'),
 }

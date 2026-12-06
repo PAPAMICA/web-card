@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
+import { WalletButtons } from '../components/WalletButtons'
 import { client, type ContactCard, type Organization, type User } from '../api/client'
 
 export function Dashboard() {
@@ -101,6 +102,7 @@ function CardLinks({ card }: { card: ContactCard }) {
     <div className="flex gap-2 text-sm">
       <Link className="text-sky-700" to={`/app/cards/${card.id}`}>Éditer</Link>
       <a className="text-sky-700" href={`/${card.public_id}/`} target="_blank" rel="noreferrer">Voir</a>
+      <WalletButtons publicId={card.public_id} />
     </div>
   )
 }

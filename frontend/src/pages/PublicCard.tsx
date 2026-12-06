@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { ClassicCard } from '../components/ClassicCard'
 import { CardPreview } from '../components/CardPreview'
+import { WalletButtons } from '../components/WalletButtons'
 import { client } from '../api/client'
 
 const uuidRe = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
@@ -24,7 +25,14 @@ export function PublicCard() {
 
   const theme = String(payload.theme ?? 'legacy')
   if (theme === 'legacy') {
-    return <ClassicCard data={payload} publicId={publicId} />
+    return (
+      <>
+        <ClassicCard data={payload} publicId={publicId} />
+        <div className="fixed bottom-4 left-0 right-0 z-50 flex justify-center px-4">
+          <WalletButtons publicId={publicId} />
+        </div>
+      </>
+    )
   }
 
   const color1 = String(payload.color1 ?? '#0288d1')
@@ -45,6 +53,7 @@ export function PublicCard() {
         <a className="rounded-full bg-sky-600 px-4 py-2 text-sm text-white" href={`/${publicId}/vcard.vcf`}>
           Télécharger vCard
         </a>
+        <WalletButtons publicId={publicId} />
       </div>
     </div>
   )
