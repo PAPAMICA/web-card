@@ -136,6 +136,8 @@ export type Card = {
   updated_at: string
   url: string
   assets: CardAssets
+  has_own_logo?: boolean
+  logo_mode?: 'org' | 'none'
   can_delete: boolean
   brand?: Brand
 }

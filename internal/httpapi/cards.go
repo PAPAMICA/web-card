@@ -36,6 +36,7 @@ type cardView struct {
 	Wallet       models.WalletPassStyle `json:"wallet"`
 	URL          string                 `json:"url"`
 	Assets       cardAssets             `json:"assets"`
+	HasOwnLogo   bool                   `json:"has_own_logo"`
 	CanDelete    bool                   `json:"can_delete"`
 	Brand        *models.OrgBrand       `json:"brand,omitempty"`
 }
@@ -98,6 +99,7 @@ func (s *Server) viewCard(r *http.Request, c *models.ContactCard, acc orgAccess)
 		Wallet:       models.ParseWalletPassStyle(c.Wallet, c.Color1, c.Color2),
 		URL:          s.cardPublicURL(c),
 		Assets:       s.assetsOf(c, brand),
+		HasOwnLogo:   cardHasOwnLogo(c),
 		CanDelete:    acc.SuperAdmin || (!c.IsLegacy() && canEditCard(userFromCtx(r.Context()), acc, c)),
 		Brand:        brand,
 	}
@@ -250,6 +252,7 @@ type cardInput struct {
 	VideoURL   *string                 `json:"video_url"`
 	Data       carddata.Data           `json:"data"`
 	Wallet     *models.WalletPassStyle `json:"wallet"`
+	LogoMode   *string                 `json:"logo_mode"`
 }
 
 func (s *Server) handleUpdateCard(w http.ResponseWriter, r *http.Request) {
@@ -288,10 +291,14 @@ type validationError string
 func (e validationError) Error() string { return string(e) }
 
 func (s *Server) applyCardUpdate(r *http.Request, c *models.ContactCard, in cardInput) error {
+	logoMode := c.LogoMode
+	if logoMode == "" {
+		logoMode = models.LogoModeOrg
+	}
 	upd := store.CardUpdate{
 		Label: c.Label, Theme: c.Theme, ColorMode: c.ColorMode, Color1: c.Color1, Color2: c.Color2,
 		Data: c.Data, Wallet: c.Wallet, Slug: c.Slug, Profile: c.Profile, FontFamily: c.FontFamily, VideoURL: c.VideoURL,
-		Accent: c.AccentColor, DesignID: c.DesignID,
+		Accent: c.AccentColor, DesignID: c.DesignID, LogoMode: logoMode,
 	}
 	if in.Label != nil {
 		upd.Label = trimLen(*in.Label, 80)
@@ -368,6 +375,14 @@ func (s *Server) applyCardUpdate(r *http.Request, c *models.ContactCard, in card
 			upd.VideoURL = &v
 		}
 	}
+	if in.LogoMode != nil {
+		switch *in.LogoMode {
+		case models.LogoModeOrg, models.LogoModeNone:
+			upd.LogoMode = *in.LogoMode
+		default:
+			return validationError("mode logo invalide")
+		}
+	}
 	if in.Wallet != nil {
 		ws := *in.Wallet
 		switch ws.Theme {
@@ -399,13 +414,17 @@ func (s *Server) applyCardUpdate(r *http.Request, c *models.ContactCard, in card
 		}
 		pruneCardAssetData(c, next)
 	}
-	if brand := s.brandOf(r, c.OrganizationID); brand != nil {
+	brand := s.brandOf(r, c.OrganizationID)
+	if brand != nil {
 		b := *brand
 		if c.IsLegacy() {
 			// Never rewrite the contact fields of imported cards behind the user's back.
 			b.LockCompany = false
 		}
 		applyBrandDefaults(&b, next, &upd.Theme, &upd.Color1, &upd.Color2, &upd.FontFamily, false)
+		if b.LockLogo && upd.LogoMode == models.LogoModeNone {
+			return validationError("logo organisation verrouillé")
+		}
 	}
 	// vcard_pristine survives edits that do not change the generated vCard
 	// (theme, colours, layout options…), so imported cards keep serving their

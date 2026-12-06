@@ -91,6 +91,7 @@ type ContactCard struct {
 	AvatarPath     *string         `json:"-"`
 	WelcomePath    *string         `json:"-"`
 	LogoPath       *string         `json:"-"`
+	LogoMode       string          `json:"logo_mode"`
 	BannerPath     *string         `json:"-"`
 	ViewCount      int64           `json:"view_count"`
 	DownloadCount  int64           `json:"download_count"`

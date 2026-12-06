@@ -20,7 +20,7 @@ const cardSelectCols = `c.id, c.organization_id, c.public_id, c.slug, c.label, c
 	c.created_at, c.updated_at, c.original_vcard_path, c.vcard_pristine, c.profile, c.owner_user_id, c.font_family,
 	c.video_url, c.disabled_at, c.deleted_at, o.name, o.disabled_at, COALESCE(u.email, ''),
 	c.accent_color, c.qr_style, c.design_id, COALESCE(dz.name, ''), c.logo_dark_path, c.vbg_options,
-	c.legacy_converted_at, c.legacy_converted_to, c.legacy_from_id, COALESCE(c.public_url_id, '')`
+	c.legacy_converted_at, c.legacy_converted_to, c.legacy_from_id, COALESCE(c.public_url_id, ''), c.logo_mode`
 
 const cardFrom = ` FROM contact_cards c JOIN organizations o ON o.id = c.organization_id LEFT JOIN users u ON u.id = c.owner_user_id LEFT JOIN card_designs dz ON dz.id = c.design_id `
 
@@ -34,7 +34,10 @@ func scanCard(row pgx.Row) (*models.ContactCard, error) {
 		&c.CreatedAt, &c.UpdatedAt, &c.OriginalVcard, &c.VcardPristine, &c.Profile, &c.OwnerUserID, &c.FontFamily,
 		&c.VideoURL, &c.DisabledAt, &c.DeletedAt, &c.OrganizationName, &c.OrgDisabledAt, &c.OwnerEmail,
 		&c.AccentColor, &c.QRStyle, &c.DesignID, &c.DesignName, &c.LogoDarkPath, &c.VbgOptions,
-		&c.LegacyConvertedAt, &c.LegacyConvertedTo, &c.LegacyFromID, &c.PublicURLID)
+		&c.LegacyConvertedAt, &c.LegacyConvertedTo, &c.LegacyFromID, &c.PublicURLID, &c.LogoMode)
+	if c.LogoMode == "" {
+		c.LogoMode = models.LogoModeOrg
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -177,20 +180,25 @@ type CardUpdate struct {
 	FontFamily string
 	VideoURL   *string
 	DesignID   *uuid.UUID
+	LogoMode   string
 	// KeepPristine leaves vcard_pristine untouched (no vCard-relevant change).
 	KeepPristine bool
 }
 
 func (s *Store) UpdateCard(ctx context.Context, cardID uuid.UUID, u CardUpdate) error {
+	logoMode := u.LogoMode
+	if logoMode == "" {
+		logoMode = models.LogoModeOrg
+	}
 	ct, err := s.pool.Exec(ctx, `
 		UPDATE contact_cards SET
 			label = $2, theme = $3, color_mode = $4, color1 = $5, color2 = $6, data = $7, wallet = $8, slug = $9,
 			profile = $10, font_family = $11, video_url = $12,
 			vcard_pristine = CASE WHEN $13 THEN vcard_pristine ELSE false END,
-			accent_color = $14, design_id = $15,
+			accent_color = $14, design_id = $15, logo_mode = $16,
 			updated_at = now()
 		WHERE id = $1`, cardID, u.Label, u.Theme, u.ColorMode, u.Color1, u.Color2, u.Data, u.Wallet, u.Slug,
-		u.Profile, u.FontFamily, u.VideoURL, u.KeepPristine, u.Accent, u.DesignID)
+		u.Profile, u.FontFamily, u.VideoURL, u.KeepPristine, u.Accent, u.DesignID, logoMode)
 	if err != nil {
 		if isUnique(err, "contact_cards_slug_key") {
 			return ErrSlugDuplicate

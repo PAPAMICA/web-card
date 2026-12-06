@@ -20,6 +20,13 @@ export const featuresFr = {
     images: {
       logo_dark: 'Logo pour fond sombre',
       logo_darkHint: 'Facultatif : version claire du logo, utilisée automatiquement sur les fonds sombres. Sinon, le logo principal est utilisé.',
+      orgLogoLabel: "Logo de l'organisation",
+      orgLogoHint: "Logo de la marque affiché sur cette carte. Vous pouvez le masquer ou importer votre propre logo.",
+      noLogoLabel: 'Aucun logo',
+      noLogoHint: "Aucun logo n'est affiché sur la carte, les signatures ni les fonds d'écran.",
+      useOrgLogo: "Utiliser le logo de l'organisation",
+      useNoLogo: 'Aucun logo',
+      uploadOwnLogo: 'Importer mon logo',
     },
   },
   palette: {
@@ -316,6 +323,13 @@ export const featuresEn: typeof featuresFr = {
     images: {
       logo_dark: 'Logo for dark backgrounds',
       logo_darkHint: 'Optional: light version of the logo, used automatically on dark backgrounds. Otherwise the main logo is used.',
+      orgLogoLabel: 'Organisation logo',
+      orgLogoHint: 'Your organisation brand logo on this card. You can hide it or upload your own.',
+      noLogoLabel: 'No logo',
+      noLogoHint: 'No logo is shown on the card, signatures, or virtual backgrounds.',
+      useOrgLogo: 'Use organisation logo',
+      useNoLogo: 'No logo',
+      uploadOwnLogo: 'Upload my logo',
     },
   },
   palette: {
