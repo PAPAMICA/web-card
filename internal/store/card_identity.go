@@ -186,6 +186,14 @@ func (s *Store) LookupPublicCard(ctx context.Context, publicID string) (*models.
 	if !IsNoRows(err) {
 		return nil, false, err
 	}
+	// Converted legacy cards keep their original id in public_url_id, and a renamed
+	// converted card is served at its new public_url_id.
+	if c, err := s.GetCardByPublicURLID(ctx, publicID); err == nil {
+		served, err := s.resolvePublicServingCard(ctx, c)
+		return served, false, err
+	} else if !IsNoRows(err) {
+		return nil, false, err
+	}
 	cardID, err := s.GetCardIDByAlias(ctx, aliasKindPublicID, publicID)
 	if err != nil {
 		return nil, false, err
@@ -218,4 +226,10 @@ func (s *Store) LookupPublicCardBySlug(ctx context.Context, slug string) (*model
 	}
 	served, err := s.resolvePublicServingCard(ctx, c)
 	return served, true, err
+}
+
+// GetCardByPublicURLID resolves a card by its custom public URL id (converted legacy
+// cards and renamed converted cards). Exact match, same as GetCardByPublicID.
+func (s *Store) GetCardByPublicURLID(ctx context.Context, urlID string) (*models.ContactCard, error) {
+	return scanCard(s.pool.QueryRow(ctx, `SELECT `+cardSelectCols+cardFrom+`WHERE c.public_url_id = $1`, urlID))
 }

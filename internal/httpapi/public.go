@@ -44,7 +44,8 @@ func (s *Server) withPublicID(h cardHandler) http.HandlerFunc {
 			s.handleNotFound(w, r)
 			return
 		}
-		if viaAlias || !strings.EqualFold(id, c.PublicPathID()) {
+		// The card's own storage id (public_id) keeps answering directly, as before.
+		if viaAlias || (!strings.EqualFold(id, c.PublicPathID()) && !strings.EqualFold(id, c.PublicID)) {
 			s.redirectPublicPath(w, r, id, c.PublicPathID())
 			return
 		}
@@ -106,16 +107,23 @@ func (s *Server) redirectSlugPath(w http.ResponseWriter, r *http.Request, fromSl
 // resolveRef accepts a public ID or a slug (public API).
 func (s *Server) resolveRef(r *http.Request, ref string) (*models.ContactCard, bool) {
 	ref = strings.TrimSpace(ref)
-	var c *models.ContactCard
-	var err error
-	if store.RoutablePublicSegment(ref) {
-		c, _, err = s.store.LookupPublicCard(r.Context(), ref)
-	} else if store.ValidateSlug(strings.ToLower(ref)) == nil && ref != "" {
-		c, _, err = s.store.LookupPublicCardBySlug(r.Context(), strings.ToLower(ref))
-	} else {
+	if ref == "" {
 		return nil, false
 	}
-	if err != nil || c == nil || !c.Live() {
+	var c *models.ContactCard
+	var err error
+	found := false
+	if store.RoutablePublicSegment(ref) {
+		c, _, err = s.store.LookupPublicCard(r.Context(), ref)
+		found = err == nil && c != nil
+	}
+	// A slug is also a valid public segment: fall back to the slug lookup when the
+	// public id lookup finds nothing (unchanged behaviour for /api/public/cards/{slug}).
+	if !found && store.ValidateSlug(strings.ToLower(ref)) == nil {
+		c, _, err = s.store.LookupPublicCardBySlug(r.Context(), strings.ToLower(ref))
+		found = err == nil && c != nil
+	}
+	if !found || !c.Live() {
 		return nil, false
 	}
 	return c, true

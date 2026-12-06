@@ -34,7 +34,7 @@ func TestCardIdentifierChangeRedirectAndAlias(t *testing.T) {
 		t.Fatalf("chained loc=%s", rec.Header().Get("Location"))
 	}
 
-	rec = e.do("GET", "/api/cards/identifiers/check?kind=public_id&value=alice-demo&exclude_card_id="+card.ID.String(), nil, as)
+	rec = e.do("GET", "/api/cards/identifiers/check?kind=public_id&value=alice-demo", nil, as)
 	expect(t, rec, 200, "check taken")
 	var chk map[string]interface{}
 	decode(t, rec, &chk)

@@ -73,6 +73,10 @@ func (s *Server) handlePatchCardIdentifiers(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
+	if c.IsLegacy() {
+		jsonError(w, http.StatusConflict, "legacy_immutable", "les cartes legacy gardent leur identifiant d'origine")
+		return
+	}
 	var in cardIdentifiersInput
 	if err := readJSON(r, &in); err != nil {
 		badRequest(w, "requête invalide")
