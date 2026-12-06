@@ -170,6 +170,7 @@ type CardUpdate struct {
 	Profile    models.CardProfile
 	FontFamily string
 	VideoURL   *string
+	DesignID   *uuid.UUID
 	// KeepPristine leaves vcard_pristine untouched (no vCard-relevant change).
 	KeepPristine bool
 }
@@ -180,10 +181,10 @@ func (s *Store) UpdateCard(ctx context.Context, cardID uuid.UUID, u CardUpdate) 
 			label = $2, theme = $3, color_mode = $4, color1 = $5, color2 = $6, data = $7, wallet = $8, slug = $9,
 			profile = $10, font_family = $11, video_url = $12,
 			vcard_pristine = CASE WHEN $13 THEN vcard_pristine ELSE false END,
-			accent_color = $14,
+			accent_color = $14, design_id = $15,
 			updated_at = now()
 		WHERE id = $1`, cardID, u.Label, u.Theme, u.ColorMode, u.Color1, u.Color2, u.Data, u.Wallet, u.Slug,
-		u.Profile, u.FontFamily, u.VideoURL, u.KeepPristine, u.Accent)
+		u.Profile, u.FontFamily, u.VideoURL, u.KeepPristine, u.Accent, u.DesignID)
 	if err != nil {
 		if isUnique(err, "contact_cards_slug_key") {
 			return ErrSlugDuplicate
