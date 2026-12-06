@@ -660,7 +660,6 @@ const frBase = {
   },
   signature: {
     options: 'Personnalisation',
-    layouts: { classic: 'Classique', horizontal: 'Horizontale', compact: 'Compacte', banner: 'Bandeau' },
     accent: "Couleur d'accent",
     text: 'Couleur du texte',
     font: 'Police',
@@ -719,7 +718,6 @@ const frBase = {
     options: 'Fond pour la visio',
     hint: 'Un fond d’écran à vos couleurs pour Teams, Zoom ou Meet, avec QR code vers votre carte.',
     style: 'Style',
-    styles: { gradient: 'Dégradé', brand: 'Couleur unie', dark: 'Sombre', light: 'Clair' },
     position: 'Position du texte',
     left: 'À gauche',
     right: 'À droite',

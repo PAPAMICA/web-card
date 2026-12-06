@@ -550,7 +550,7 @@ func (r renderer) identity() string {
 	if o.Layout == "executive" {
 		nameSize += 2
 	}
-	b.WriteString(r.line(esc(r.name()), fmt.Sprintf("font-size:%dpx;line-height:%dpx;font-weight:bold;color:%s;letter-spacing:-0.01em;", nameSize, nameSize+6, r.text)))
+	b.WriteString(r.line(esc(r.name()), fmt.Sprintf("font-size:%dpx;line-height:%dpx;font-weight:bold;color:%s;letter-spacing:-0.01em;white-space:nowrap;", nameSize, nameSize+6, r.text)))
 	job, company := r.job(), r.company()
 	if o.Layout == "executive" {
 		if t := strings.Join(nonEmpty(job, company), "  ·  "); t != "" {
@@ -561,10 +561,10 @@ func (r renderer) identity() string {
 		return b.String()
 	}
 	if job != "" {
-		b.WriteString(r.line(esc(job), fmt.Sprintf("padding-top:2px;font-size:%dpx;line-height:%dpx;color:%s;", o.TextSize, o.TextSize+6, r.muted)))
+		b.WriteString(r.line(esc(job), fmt.Sprintf("padding-top:2px;font-size:%dpx;line-height:%dpx;color:%s;white-space:nowrap;", o.TextSize, o.TextSize+6, r.muted)))
 	}
 	if company != "" {
-		b.WriteString(r.line(esc(company), fmt.Sprintf("font-size:%dpx;line-height:%dpx;font-weight:bold;color:%s;", o.TextSize, o.TextSize+6, o.Accent)))
+		b.WriteString(r.line(esc(company), fmt.Sprintf("font-size:%dpx;line-height:%dpx;font-weight:bold;color:%s;white-space:nowrap;", o.TextSize, o.TextSize+6, o.Accent)))
 	}
 	return b.String()
 }
@@ -712,6 +712,9 @@ func (r renderer) button(label, href string, primary bool) string {
 		return ""
 	}
 	bg, fg, border := r.o.Accent, "#ffffff", r.o.Accent
+	if !darkBg(bg) {
+		fg = "#111827"
+	}
 	if !primary {
 		bg, fg = "", r.o.Accent
 	}
@@ -719,7 +722,7 @@ func (r renderer) button(label, href string, primary bool) string {
 	if bg != "" {
 		bgAttr, bgCSS = fmt.Sprintf(` bgcolor="%s"`, bg), "background-color:"+bg+";"
 	}
-	return fmt.Sprintf(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center"%s style="%sborder:1px solid %s;border-radius:4px;padding:6px 14px;mso-padding-alt:6px 14px;"><a href="%s" target="_blank" style="color:%s;text-decoration:none;font-size:%dpx;line-height:16px;font-weight:bold;font-family:%s;display:inline-block;">%s</a></td></tr></table>`,
+	return fmt.Sprintf(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center"%s style="%sborder:1px solid %s;border-radius:4px;padding:6px 14px;mso-padding-alt:6px 14px;"><a href="%s" target="_blank" style="color:%s;text-decoration:none;font-size:%dpx;line-height:16px;font-weight:bold;font-family:%s;display:inline-block;white-space:nowrap;">%s</a></td></tr></table>`,
 		bgAttr, bgCSS, border, esc(h), fg, r.o.TextSize-1, r.font, esc(label))
 }
 
@@ -866,9 +869,9 @@ func (r renderer) content() string {
 		if meta != "" {
 			head += fmt.Sprintf(`<span style="color:%s;">&nbsp;&nbsp;|&nbsp;&nbsp;</span><span style="color:%s;">%s</span>`, r.o.DividerColor, r.muted, esc(meta))
 		}
-		return r.block(rows(r.line(head, fmt.Sprintf("font-size:%dpx;line-height:%dpx;", r.o.TextSize, r.o.NameSize+4))), cell(r.contactInline(4)), cell(r.socials()), cell(r.actions()))
+		return r.block(rows(r.line(head, fmt.Sprintf("font-size:%dpx;line-height:%dpx;", r.o.TextSize, r.o.NameSize+4))), cell(r.contactInline(3)), cell(r.socials()), cell(r.actions()))
 	case "centered":
-		return r.block(rows(r.identity()), r.ruleP(48), cell(r.contactInline(3)), cell(r.socials()), cell(r.actions()))
+		return r.block(rows(r.identity()), r.ruleP(48), cell(r.contactInline(2)), cell(r.socials()), cell(r.actions()))
 	}
 	return r.block(rows(r.identity()), cell(r.contactRows(1)), cell(r.socials()), cell(r.actions()))
 }
@@ -919,6 +922,10 @@ func Render(d carddata.Data, a Assets, o Options) string {
 	if bgDark && darkBg(o.Text) {
 		r.text = "#f8fafc"
 	}
+	if bgDark && darkBg(o.Accent) {
+		// A dark accent would be unreadable as text on a dark background.
+		r.o.Accent = mix(o.Accent, "#ffffff", 0.45)
+	}
 	if bgDark {
 		r.muted = mix(r.text, o.Background, 0.35)
 	} else {
@@ -968,7 +975,12 @@ func Render(d carddata.Data, a Assets, o Options) string {
 	fmt.Fprintf(&b, `<tr><td style="%s">`, outerPad)
 
 	var rows []string
-	if s := rowImgs(r.align, top...); s != "" {
+	if o.Layout == "centered" {
+		// Centred designs stack the logo above the photo instead of side by side.
+		for k := len(top) - 1; k >= 0; k-- {
+			rows = append(rows, fmt.Sprintf(`<tr><td style="padding:0 0 %dpx 0;%s">%s</td></tr>`, pad, r.alignCSS(), rowImgs(r.align, top[k])))
+		}
+	} else if s := rowImgs(r.align, top...); s != "" {
 		rows = append(rows, fmt.Sprintf(`<tr><td style="padding:0 0 %dpx 0;%s">%s</td></tr>`, pad, r.alignCSS(), s))
 	}
 	var main strings.Builder
