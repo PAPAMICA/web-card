@@ -16,6 +16,15 @@ export function cardToSignatureData(card: CardLike) {
   }
 }
 
+function escapeHtml(s: string): string {
+  return s
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
+}
+
 export function buildSignatureHtml(card: CardLike, options: {
   template: SignatureTemplate
   color: string
@@ -23,16 +32,19 @@ export function buildSignatureHtml(card: CardLike, options: {
   cardUrl?: string
   photoUrl?: string
 }) {
-  const name = `${card.firstname ?? ''} ${card.lastname ?? ''}`.trim() || String(card.company ?? '')
-  const job = String(card.job ?? '')
-  const company = String(card.company ?? '')
-  const email = String(card.email ?? '')
-  const phone = String(card.numbers_mobile ?? card.numbers_phone ?? '')
-  const website = String(card.website ?? '')
-  const color = options.color
+  const name = escapeHtml(`${card.firstname ?? ''} ${card.lastname ?? ''}`.trim() || String(card.company ?? ''))
+  const job = escapeHtml(String(card.job ?? ''))
+  const company = escapeHtml(String(card.company ?? ''))
+  const email = escapeHtml(String(card.email ?? ''))
+  const phone = escapeHtml(String(card.numbers_mobile ?? card.numbers_phone ?? ''))
+  const website = escapeHtml(String(card.website ?? ''))
+  const color = escapeHtml(options.color)
 
-  const link = (href: string, label: string) =>
-    href ? `<a href="${href}" style="color:${color};text-decoration:none;">${label}</a>` : ''
+  const link = (href: string, label: string) => {
+    const safeHref = escapeHtml(href)
+    const safeLabel = escapeHtml(label)
+    return href ? `<a href="${safeHref}" style="color:${color};text-decoration:none;">${safeLabel}</a>` : ''
+  }
 
   const cardLink = options.cardUrl ? link(options.cardUrl, 'Carte web') : ''
   const photo = options.photoUrl

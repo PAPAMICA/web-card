@@ -47,7 +47,9 @@ type OrganizationMember struct {
 type ContactCard struct {
 	ID             uuid.UUID       `json:"id"`
 	OrganizationID uuid.UUID       `json:"organization_id"`
-	PublicID       uuid.UUID       `json:"public_id"`
+	PublicID       string          `json:"public_id"`
+	OriginalVcard  *string         `json:"original_vcard_path,omitempty"`
+	VcardPristine  bool            `json:"vcard_pristine"`
 	Slug           *string         `json:"slug,omitempty"`
 	Theme          CardTheme       `json:"theme"`
 	ColorMode      string          `json:"color_mode"`
@@ -84,6 +86,21 @@ type CardData struct {
 	City           string                 `json:"city"`
 	Zip            string                 `json:"zip"`
 	Country        string                 `json:"country"`
+	Venue2         string                 `json:"venue2"`
+	Street2        string                 `json:"street2"`
+	StreetNumber2  string                 `json:"street_number2"`
+	City2          string                 `json:"city2"`
+	State2         string                 `json:"state2"`
+	Zip2           string                 `json:"zip2"`
+	Country2       string                 `json:"country2"`
+	Venue3         string                 `json:"venue3"`
+	Street3        string                 `json:"street3"`
+	StreetNumber3  string                 `json:"street_number3"`
+	City3          string                 `json:"city3"`
+	State3         string                 `json:"state3"`
+	Zip3           string                 `json:"zip3"`
+	Country3       string                 `json:"country3"`
+	Form           json.RawMessage        `json:"form,omitempty"`
 	Website        string                 `json:"website"`
 	Bio            string                 `json:"bio"`
 	Avatar         string                 `json:"avatar"`

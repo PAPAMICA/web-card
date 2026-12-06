@@ -51,7 +51,7 @@ func SaveURL(cfg config.Config, in ObjectInput) (string, error) {
 		return "", err
 	}
 	classID := fmt.Sprintf("%s.webcard_generic", in.IssuerID)
-	objID := fmt.Sprintf("%s.%s", in.IssuerID, in.Card.PublicID.String())
+	objID := fmt.Sprintf("%s.%s", in.IssuerID, in.Card.PublicID)
 	name := strings.TrimSpace(in.CardData.Firstname + " " + in.CardData.Lastname)
 	if name == "" {
 		name = in.CardData.Company

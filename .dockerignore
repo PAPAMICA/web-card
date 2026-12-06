@@ -1,0 +1,8 @@
+frontend/node_modules
+frontend/dist
+uploads
+.git
+.env
+legacy
+**/*_test.go
+**/*.test

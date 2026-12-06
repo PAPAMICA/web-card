@@ -79,7 +79,7 @@ func (s *Signer) BuildPKPass(in BuildInput) ([]byte, error) {
 	pass := map[string]interface{}{
 		"formatVersion":      1,
 		"passTypeIdentifier": s.PassTypeID,
-		"serialNumber":       in.Card.PublicID.String(),
+		"serialNumber":       in.Card.PublicID,
 		"teamIdentifier":     s.TeamID,
 		"organizationName":   coalesce(in.CardData.Company, "WebCard"),
 		"description":        "Carte de visite " + name,

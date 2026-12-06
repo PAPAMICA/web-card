@@ -86,7 +86,7 @@ func (s *Server) buildGoogleSaveURL(card *models.ContactCard) (string, error) {
 }
 
 func (s *Server) cardPublicURL(card *models.ContactCard) string {
-	return s.cfg.PublicBaseURL + "/" + card.PublicID.String() + "/"
+	return s.cfg.PublicBaseURL + "/" + card.PublicID + "/"
 }
 
 func loadLogoBytes(s *Server, card *models.ContactCard) ([]byte, error) {

@@ -24,8 +24,12 @@ type Config struct {
 	SMTPFrom            string
 	SMTPFromName        string
 	RateLimitAuthPerMin int
+	APIMaxBodyBytes     int64
+	TrustedProxies      []string
+	FrameAncestorsEmbed string
 	ServeLegacyStatic   bool
 	LegacyRoot          string
+	LegacyStaticRoot    string
 
 	ApplePassTypeID      string
 	AppleTeamID          string
@@ -55,8 +59,12 @@ func Load() (Config, error) {
 		SMTPFrom:            env("SMTP_FROM", ""),
 		SMTPFromName:        env("SMTP_FROM_NAME", "WebCard"),
 		RateLimitAuthPerMin: envInt("RATE_LIMIT_AUTH_PER_MIN", 5),
+		APIMaxBodyBytes:     int64(envInt("API_MAX_BODY_BYTES", 1<<20)),
+		TrustedProxies:      splitCSV(env("TRUSTED_PROXIES", "")),
+		FrameAncestorsEmbed: env("FRAME_ANCESTORS_EMBED", "*"),
 		ServeLegacyStatic:   envBool("SERVE_LEGACY_DEMO", true),
 		LegacyRoot:          env("LEGACY_ROOT", "./legacy"),
+		LegacyStaticRoot:    env("LEGACY_STATIC_ROOT", "./legacy-static"),
 
 		ApplePassTypeID:      env("APPLE_PASS_TYPE_ID", ""),
 		AppleTeamID:          env("APPLE_TEAM_ID", ""),
@@ -116,6 +124,19 @@ func envBool(key string, def bool) bool {
 		}
 	}
 	return def
+}
+
+func splitCSV(s string) []string {
+	if strings.TrimSpace(s) == "" {
+		return nil
+	}
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if t := strings.TrimSpace(p); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 func envDuration(key string, def time.Duration) time.Duration {

@@ -108,6 +108,14 @@ func runServer() {
 	}
 
 	go func() {
+		tick := time.NewTicker(15 * time.Minute)
+		defer tick.Stop()
+		for range tick.C {
+			_ = st.PurgeExpiredAuth(context.Background())
+		}
+	}()
+
+	go func() {
 		log.Printf("WebCard écoute sur %s", cfg.HTTPAddr)
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatal(err)

@@ -56,7 +56,7 @@ export function SignatureTool() {
       <label className="mt-4 block text-sm">Lien carte web
         <input className="mt-1 w-full rounded border px-2 py-1" value={cardUrl} onChange={(e) => setCardUrl(e.target.value)} />
       </label>
-      <div className="mt-6 rounded border bg-white p-4" dangerouslySetInnerHTML={{ __html: html }} />
+      <iframe className="mt-6 h-64 w-full rounded border bg-white" title="Aperçu signature" srcDoc={html} />
       <SignatureActions html={html} />
     </div>
   )

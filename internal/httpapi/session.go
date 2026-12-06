@@ -49,6 +49,7 @@ func (s *Server) clearSession(w http.ResponseWriter, r *http.Request) {
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
+		Secure:   s.secureCookie(),
 		MaxAge:   -1,
 	})
 }

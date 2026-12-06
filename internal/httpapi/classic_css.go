@@ -20,10 +20,10 @@ func (s *Server) handlePublicCardCSS(w http.ResponseWriter, r *http.Request) {
 
 	c1 := card.Color1
 	c2 := card.Color2
-	if c1 == "" {
+	if c1 == "" || !validHexColor(c1) {
 		c1 = "#0288d1"
 	}
-	if c2 == "" {
+	if c2 == "" || !validHexColor(c2) {
 		c2 = "#64b5f6"
 	}
 	welcomeBg := "#ffffff"
@@ -57,19 +57,19 @@ func (s *Server) handlePublicCardCSS(w http.ResponseWriter, r *http.Request) {
 func ResolvePublicAssetURL(card *models.ContactCard, path string, kind string) string {
 	if kind == "welcome" && card.WelcomePath != nil && *card.WelcomePath != "" {
 		if path == "" || strings.HasPrefix(path, "img/") {
-			return fmt.Sprintf("/%s/assets/%s", card.PublicID.String(), fileBase(*card.WelcomePath))
+			return fmt.Sprintf("/%s/assets/%s", card.PublicID, fileBase(*card.WelcomePath))
 		}
 	}
 	if kind != "welcome" && card.AvatarPath != nil && *card.AvatarPath != "" {
 		if path == "" || strings.Contains(path, "logo") || strings.HasPrefix(path, "img/") {
-			return fmt.Sprintf("/%s/assets/%s", card.PublicID.String(), fileBase(*card.AvatarPath))
+			return fmt.Sprintf("/%s/assets/%s", card.PublicID, fileBase(*card.AvatarPath))
 		}
 	}
 	if strings.HasPrefix(path, "/") {
 		return path
 	}
 	if path != "" && !strings.Contains(path, "://") {
-		return fmt.Sprintf("/%s/assets/%s", card.PublicID.String(), fileBase(path))
+		return fmt.Sprintf("/%s/assets/%s", card.PublicID, fileBase(path))
 	}
 	return "/" + strings.TrimPrefix(path, "./")
 }

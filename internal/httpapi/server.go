@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -19,6 +20,7 @@ import (
 	"github.com/PAPAMICA/web-card/internal/config"
 	cmw "github.com/PAPAMICA/web-card/internal/middleware"
 	"github.com/PAPAMICA/web-card/internal/models"
+	"github.com/PAPAMICA/web-card/internal/publicid"
 	"github.com/PAPAMICA/web-card/internal/store"
 	"github.com/PAPAMICA/web-card/internal/upload"
 	"github.com/PAPAMICA/web-card/internal/vcard"
@@ -47,17 +49,26 @@ func New(cfg config.Config, st *store.Store, staticFS fs.FS) *Server {
 
 func (s *Server) Router() http.Handler {
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.RealIP, middleware.Recoverer, cmw.StrictCSP)
-
-	r.Get("/auth/verify", s.handleMagicLinkVerify)
-	r.Get("/invite", s.handleInviteAccept)
+	r.Use(middleware.RequestID, middleware.Recoverer, cmw.StrictCSP)
+	if len(s.cfg.TrustedProxies) > 0 {
+		r.Use(cmw.TrustedProxyRealIP(s.cfg.TrustedProxies))
+	}
 
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
 	})
 
+	r.Get("/proxy.pac", s.serveProxyPAC)
+	r.Get("/sign.html", s.serveSignHTML)
+	r.Handle("/legacy-static/*", http.StripPrefix("/legacy-static/", http.FileServer(http.Dir(s.cfg.LegacyStaticRoot))))
+
+	r.Get("/auth/verify", s.handleMagicLinkLanding)
+	r.Post("/auth/verify", s.handleMagicLinkConsume)
+	r.Get("/invite", s.handleInviteAccept)
+
 	r.Route("/api", func(api chi.Router) {
+		api.Use(cmw.LimitBody(s.cfg.APIMaxBodyBytes))
 		api.Post("/auth/magic-link", s.handleMagicLinkRequest)
 		api.Post("/auth/logout", s.handleLogout)
 		api.With(s.requireAuth).Get("/me", s.handleMe)
@@ -86,11 +97,7 @@ func (s *Server) Router() http.Handler {
 		r.Handle("/legacy/*", http.StripPrefix("/legacy/", http.FileServer(legacy)))
 	}
 
-	r.Get("/uploads/*", func(w http.ResponseWriter, r *http.Request) {
-		http.StripPrefix("/uploads/", http.FileServer(http.Dir(s.cfg.UploadDir))).ServeHTTP(w, r)
-	})
-
-	const pub = "/{publicID:[0-9a-fA-F\\-]{36}}"
+	pub := "/{publicID}"
 	r.Get(pub+"/vcard.vcf", s.handlePublicVCard)
 	r.Get(pub+"/card.css", s.handlePublicCardCSS)
 	r.Get(pub+"/json_data.js", s.handlePublicJSONData)
@@ -103,8 +110,13 @@ func (s *Server) Router() http.Handler {
 	if s.staticFS != nil {
 		fileServer := http.FileServer(http.FS(s.staticFS))
 		r.Get("/*", func(w http.ResponseWriter, r *http.Request) {
-			if _, err := fs.Stat(s.staticFS, strings.TrimPrefix(r.URL.Path, "/")); err == nil {
+			p := r.URL.Path
+			if _, err := fs.Stat(s.staticFS, strings.TrimPrefix(p, "/")); err == nil {
 				fileServer.ServeHTTP(w, r)
+				return
+			}
+			if !isSPARoute(p) {
+				http.NotFound(w, r)
 				return
 			}
 			if f, err := s.staticFS.Open("index.html"); err == nil {
@@ -129,8 +141,8 @@ func (s *Server) handleMagicLinkRequest(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "email requis"})
 		return
 	}
-	allowed, err := s.store.RateLimitInc(r.Context(), "auth:"+body.Email, s.cfg.RateLimitAuthPerMin, time.Minute)
-	if err != nil || !allowed {
+	body.Email = strings.ToLower(strings.TrimSpace(body.Email))
+	if !s.rateLimitMagicLink(r, body.Email) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "trop de tentatives"})
 		return
 	}
@@ -173,29 +185,6 @@ func (s *Server) handleInviteAccept(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.store.AcceptInvitation(r.Context(), auth.HashToken(token), u.ID); err != nil {
 		http.Redirect(w, r, "/app/login?error=invite", http.StatusFound)
-		return
-	}
-	http.Redirect(w, r, "/app", http.StatusFound)
-}
-
-func (s *Server) handleMagicLinkVerify(w http.ResponseWriter, r *http.Request) {
-	token := r.URL.Query().Get("token")
-	if token == "" {
-		http.Redirect(w, r, "/app/login?error=token", http.StatusFound)
-		return
-	}
-	email, err := s.store.ConsumeMagicLink(r.Context(), auth.HashToken(token))
-	if err != nil {
-		http.Redirect(w, r, "/app/login?error=expired", http.StatusFound)
-		return
-	}
-	u, err := s.store.GetUserByEmail(r.Context(), email)
-	if err != nil {
-		http.Redirect(w, r, "/app/login?error=user", http.StatusFound)
-		return
-	}
-	if err := s.setSession(w, u.ID); err != nil {
-		http.Redirect(w, r, "/app/login?error=session", http.StatusFound)
 		return
 	}
 	http.Redirect(w, r, "/app", http.StatusFound)
@@ -264,7 +253,7 @@ func (s *Server) handleCreateCard(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "quota de fiches atteint pour le plan " + quota.Plan.Name})
 		return
 	}
-	card, err := s.store.CreateCard(r.Context(), orgID, uuid.New(), models.ThemeLegacy, "#0288d1", "#64b5f6", raw)
+	card, err := s.store.CreateCard(r.Context(), orgID, uuid.New().String(), models.ThemeLegacy, "#0288d1", "#64b5f6", raw)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "création échouée"})
 		return
@@ -288,6 +277,11 @@ func (s *Server) handleUpdateCard(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "interdit"})
 		return
 	}
+	var raw map[string]json.RawMessage
+	if err := readJSON(r, &raw); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "json invalide"})
+		return
+	}
 	var body struct {
 		Theme     models.CardTheme `json:"theme"`
 		ColorMode string           `json:"color_mode"`
@@ -297,12 +291,14 @@ func (s *Server) handleUpdateCard(w http.ResponseWriter, r *http.Request) {
 		Wallet    json.RawMessage  `json:"wallet"`
 		Slug      *string          `json:"slug"`
 	}
-	if err := readJSON(r, &body); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "json invalide"})
-		return
-	}
+	b, _ := json.Marshal(raw)
+	_ = json.Unmarshal(b, &body)
 	if body.Theme == "" {
 		body.Theme = card.Theme
+	}
+	if !models.ValidCardTheme(body.Theme) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "thème invalide"})
+		return
 	}
 	if body.ColorMode == "" {
 		body.ColorMode = card.ColorMode
@@ -319,7 +315,20 @@ func (s *Server) handleUpdateCard(w http.ResponseWriter, r *http.Request) {
 	if len(body.Wallet) == 0 {
 		body.Wallet = card.Wallet
 	}
+	if _, ok := raw["slug"]; !ok {
+		body.Slug = card.Slug
+	}
+	if body.Slug != nil && *body.Slug != "" {
+		if err := store.ValidateSlug(*body.Slug); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+	}
 	if err := s.store.UpdateCard(r.Context(), cardID, body.Theme, body.ColorMode, body.Color1, body.Color2, body.Data, body.Wallet, body.Slug); err != nil {
+		if errors.Is(err, store.ErrSlugDuplicate) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "slug déjà utilisé"})
+			return
+		}
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "mise à jour échouée"})
 		return
 	}
@@ -343,24 +352,25 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "interdit"})
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, upload.MaxBytes+4096)
+	if err := r.ParseMultipartForm(upload.MaxBytes + 4096); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "multipart invalide"})
+		return
+	}
 	kind := r.FormValue("kind")
 	if kind != "avatar" && kind != "welcome" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "kind avatar|welcome"})
 		return
 	}
-	if err := r.ParseMultipartForm(6 << 20); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "multipart invalide"})
-		return
-	}
-	file, hdr, err := r.FormFile("file")
+	file, _, err := r.FormFile("file")
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "fichier requis"})
 		return
 	}
 	defer file.Close()
-	dir := filepath.Join(s.cfg.UploadDir, "cards", card.PublicID.String())
-	dest := filepath.Join(dir, kind+filepath.Ext(hdr.Filename))
-	if err := upload.SaveCardImage(file, hdr.Header.Get("Content-Type"), dest, 1200); err != nil {
+	dir := filepath.Join(s.cfg.UploadDir, "cards", card.PublicID)
+	dest, err := upload.SaveSafeImage(file, dir, kind, 1200)
+	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
@@ -371,7 +381,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		wel = &dest
 	}
 	_ = s.store.SetCardAssetPaths(r.Context(), cardID, av, wel)
-	writeJSON(w, http.StatusOK, map[string]string{"url": upload.PublicURL(card.PublicID.String(), filepath.Base(dest))})
+	writeJSON(w, http.StatusOK, map[string]string{"url": upload.PublicURL(card.PublicID, filepath.Base(dest))})
 }
 
 func (s *Server) canEditCard(r *http.Request, u *models.User, card *models.ContactCard) bool {
@@ -445,9 +455,23 @@ func (s *Server) handleAdminInvite(w http.ResponseWriter, r *http.Request) {
 	if body.Role == "" {
 		body.Role = models.RoleEditor
 	}
+	if !store.ValidOrgRole(body.Role) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "rôle invalide"})
+		return
+	}
+	if _, err := s.store.GetUserByEmail(r.Context(), body.Email); err != nil {
+		if _, err2 := s.store.CreateUser(r.Context(), body.Email, body.Email); err2 != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "création utilisateur"})
+			return
+		}
+	}
 	token, _ := auth.RandomToken(24)
 	exp := time.Now().Add(7 * 24 * time.Hour)
 	if err := s.store.CreateInvitation(r.Context(), orgID, body.Email, body.Role, auth.HashToken(token), exp, u.ID); err != nil {
+		if errors.Is(err, store.ErrInvitationRoleInvalid) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "rôle invalide"})
+			return
+		}
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "invitation échouée"})
 		return
 	}
@@ -471,16 +495,14 @@ func (s *Server) handleAdminCards(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) resolvePublicCard(r *http.Request) (*models.ContactCard, bool) {
 	idStr := chi.URLParam(r, "publicID")
-	if idStr == "" {
+	if idStr == "" || !publicid.Valid(idStr) {
 		return nil, false
 	}
-	if pub, err := uuid.Parse(idStr); err == nil {
-		c, err := s.store.GetCardByPublicID(r.Context(), pub)
-		if err == nil {
-			return c, true
-		}
+	c, err := s.store.GetCardByPublicID(r.Context(), idStr)
+	if err == nil {
+		return c, true
 	}
-	c, err := s.store.GetCardBySlug(r.Context(), idStr)
+	c, err = s.store.GetCardBySlug(r.Context(), idStr)
 	if err == nil {
 		return c, true
 	}
@@ -494,6 +516,15 @@ func (s *Server) handlePublicVCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = s.store.IncCardDownload(r.Context(), card.PublicID)
+	if card.VcardPristine && card.OriginalVcard != nil && *card.OriginalVcard != "" {
+		if b, err := os.ReadFile(*card.OriginalVcard); err == nil {
+			w.Header().Set("Content-Type", "text/vcard; charset=utf-8")
+			w.Header().Set("Content-Disposition", `attachment; filename="vcard.vcf"`)
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			_, _ = w.Write(b)
+			return
+		}
+	}
 	var photo []byte
 	if card.AvatarPath != nil {
 		photo, _ = vcard.LoadPhoto(*card.AvatarPath)
@@ -501,6 +532,7 @@ func (s *Server) handlePublicVCard(w http.ResponseWriter, r *http.Request) {
 	body := vcard.BuildV3(card, photo)
 	w.Header().Set("Content-Type", "text/vcard; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="vcard.vcf"`)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	_, _ = w.Write([]byte(body))
 }
 
@@ -516,7 +548,7 @@ func (s *Server) handlePublicJSONData(w http.ResponseWriter, r *http.Request) {
 	data["color2"] = card.Color2
 	data["theme"] = card.Theme
 	data["color_mode"] = card.ColorMode
-	data["url"] = fmt.Sprintf("%s/%s/", s.cfg.PublicBaseURL, card.PublicID.String())
+	data["url"] = fmt.Sprintf("%s/%s/", s.cfg.PublicBaseURL, card.PublicID)
 	enrichPublicAssets(card, data)
 	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 	_, _ = fmt.Fprintf(w, "json_data = %s;", mustJSON(data))
@@ -528,8 +560,15 @@ func (s *Server) handlePublicAssets(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	suffix := strings.TrimPrefix(r.URL.Path, "/"+card.PublicID.String()+"/assets/")
-	path := filepath.Join(s.cfg.UploadDir, "cards", card.PublicID.String(), suffix)
+	suffix := strings.TrimPrefix(r.URL.Path, "/"+card.PublicID+"/assets/")
+	suffix = filepath.Clean(suffix)
+	if suffix == ".." || strings.HasPrefix(suffix, ".."+string(filepath.Separator)) {
+		http.NotFound(w, r)
+		return
+	}
+	path := filepath.Join(s.cfg.UploadDir, "cards", card.PublicID, suffix)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Disposition", "attachment")
 	http.ServeFile(w, r, path)
 }
 

@@ -12,14 +12,20 @@ import (
 
 	"github.com/PAPAMICA/web-card/internal/legacyjson"
 	"github.com/PAPAMICA/web-card/internal/models"
+	"github.com/PAPAMICA/web-card/internal/publicid"
 	"github.com/PAPAMICA/web-card/internal/store"
 	"github.com/PAPAMICA/web-card/internal/upload"
 )
 
+type SkipEntry struct {
+	ID     string `json:"id"`
+	Reason string `json:"reason"`
+}
+
 type Report struct {
-	Imported []string `json:"imported"`
-	Skipped  []string `json:"skipped"`
-	Errors   []string `json:"errors"`
+	Imported []string    `json:"imported"`
+	Skipped  []SkipEntry `json:"skipped"`
+	Errors   []string    `json:"errors"`
 }
 
 type Options struct {
@@ -56,14 +62,15 @@ func Run(ctx context.Context, st *store.Store, opt Options) (Report, error) {
 			continue
 		}
 		name := e.Name()
-		pub, err := uuid.Parse(name)
-		if err != nil {
+		pubID, ok, reason := resolveFolderPublicID(name)
+		if !ok {
+			rep.Skipped = append(rep.Skipped, SkipEntry{ID: name, Reason: reason})
 			continue
 		}
 		dir := filepath.Join(opt.Dir, name)
 		jsPath := filepath.Join(dir, "json_data.js")
 		if _, err := os.Stat(jsPath); err != nil {
-			rep.Skipped = append(rep.Skipped, name+": json_data.js absent")
+			rep.Skipped = append(rep.Skipped, SkipEntry{ID: name, Reason: "json_data.js absent"})
 			continue
 		}
 		data, c1, c2, err := legacyjson.ParseFile(jsPath)
@@ -77,28 +84,43 @@ func Run(ctx context.Context, st *store.Store, opt Options) (Report, error) {
 			continue
 		}
 
-		cardDir := filepath.Join(opt.UploadDir, "cards", name)
+		cardDir := filepath.Join(opt.UploadDir, "cards", pubID)
 		_ = os.MkdirAll(cardDir, 0o755)
 
 		avatarPath := copyIfExists(filepath.Join(dir, relPath(data.Avatar)), cardDir, "avatar")
 		welcomePath := copyIfExists(filepath.Join(dir, relPath(data.WelcomeScreen)), cardDir, "welcome")
+		vcardPath := copyIfExists(filepath.Join(dir, "vcard.vcf"), cardDir, "original")
+		vcardPristine := vcardPath != nil
 
 		if avatarPath != nil {
-			data.Avatar = upload.PublicURL(name, filepath.Base(*avatarPath))
+			data.Avatar = upload.PublicURL(pubID, filepath.Base(*avatarPath))
 		}
 		if welcomePath != nil {
-			data.WelcomeScreen = upload.PublicURL(name, filepath.Base(*welcomePath))
+			data.WelcomeScreen = upload.PublicURL(pubID, filepath.Base(*welcomePath))
 		}
 		raw, _ = legacyjson.ToRaw(data)
 
-		_, err = st.UpsertCardByPublicID(ctx, org.ID, pub, models.ThemeLegacy, c1, c2, raw, avatarPath, welcomePath)
+		_, err = st.UpsertCardByPublicID(ctx, org.ID, pubID, models.ThemeLegacy, c1, c2, raw, avatarPath, welcomePath, vcardPath, vcardPristine)
 		if err != nil {
 			rep.Errors = append(rep.Errors, fmt.Sprintf("%s: %v", name, err))
 			continue
 		}
-		rep.Imported = append(rep.Imported, name)
+		rep.Imported = append(rep.Imported, pubID)
 	}
 	return rep, nil
+}
+
+func resolveFolderPublicID(name string) (id string, ok bool, reason string) {
+	if name == "template" {
+		return "template", true, ""
+	}
+	if publicid.Valid(name) {
+		return name, true, ""
+	}
+	if _, err := uuid.Parse(name); err == nil {
+		return name, true, ""
+	}
+	return "", false, "identifiant public non reconnu (UUID ou legacy 37 car. avec k)"
 }
 
 func relPath(p string) string {

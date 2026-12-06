@@ -14,6 +14,7 @@ import (
 func Build(card *models.ContactCard, photoBytes []byte) string {
 	var d models.CardData
 	_ = json.Unmarshal(card.Data, &d)
+	phones, addrs, note := collectFromJSON(card.Data)
 
 	first := d.Firstname
 	last := d.Lastname
@@ -37,18 +38,42 @@ func Build(card *models.ContactCard, photoBytes []byte) string {
 	if d.Email != "" {
 		b.WriteString(fmt.Sprintf("EMAIL;TYPE=work:%s\r\n", escape(d.Email)))
 	}
-	if d.NumbersMobile != "" {
-		b.WriteString(fmt.Sprintf("TEL;TYPE=cell,voice:%s\r\n", escape(d.NumbersMobile)))
+	if len(phones) == 0 {
+		if d.NumbersMobile != "" {
+			phones = append(phones, d.NumbersMobile)
+		}
+		if d.NumbersPhone != "" {
+			phones = append(phones, d.NumbersPhone)
+		}
+		if d.NumbersFax != "" {
+			phones = append(phones, d.NumbersFax)
+		}
 	}
-	if d.NumbersPhone != "" {
-		b.WriteString(fmt.Sprintf("TEL;TYPE=work,voice:%s\r\n", escape(d.NumbersPhone)))
+	seenPhone := map[string]struct{}{}
+	for _, p := range phones {
+		if _, ok := seenPhone[p]; ok {
+			continue
+		}
+		seenPhone[p] = struct{}{}
+		b.WriteString(fmt.Sprintf("TEL;TYPE=voice:%s\r\n", escape(p)))
 	}
-	if d.NumbersFax != "" {
-		b.WriteString(fmt.Sprintf("TEL;TYPE=fax:%s\r\n", escape(d.NumbersFax)))
-	}
-	adr := formatAdr(d)
-	if adr != "" {
-		b.WriteString(fmt.Sprintf("ADR;TYPE=work:%s\r\n", adr))
+	if len(addrs) == 0 {
+		if adr := formatAdr(d.Venue, d.StreetNumber, d.Street, d.City, d.State, d.Zip, d.Country); adr != "" {
+			b.WriteString(fmt.Sprintf("ADR;TYPE=work:%s\r\n", adr))
+		}
+	} else {
+		for _, a := range addrs {
+			adr := formatAdr(a.venue, "", a.street, a.city, a.state, a.zip, a.country)
+			if adr != "" {
+				t := "work"
+				if a.suffix == "2" {
+					t = "home"
+				} else if a.suffix == "3" {
+					t = "other"
+				}
+				b.WriteString(fmt.Sprintf("ADR;TYPE=%s:%s\r\n", t, adr))
+			}
+		}
 	}
 	if d.Website != "" {
 		b.WriteString(fmt.Sprintf("URL:%s\r\n", escape(d.Website)))
@@ -57,8 +82,8 @@ func Build(card *models.ContactCard, photoBytes []byte) string {
 		enc := base64.StdEncoding.EncodeToString(photoBytes)
 		b.WriteString(fmt.Sprintf("PHOTO;ENCODING=b;TYPE=JPEG:%s\r\n", foldLine(enc)))
 	}
-	if d.Bio != "" {
-		b.WriteString(fmt.Sprintf("NOTE:%s\r\n", escape(d.Bio)))
+	if note != "" {
+		b.WriteString(fmt.Sprintf("NOTE:%s\r\n", escape(note)))
 	}
 	b.WriteString(fmt.Sprintf("REV:%s\r\n", time.Now().UTC().Format("2006-01-02T15:04:05Z")))
 	b.WriteString("END:VCARD\r\n")
@@ -70,21 +95,14 @@ func BuildV3(card *models.ContactCard, photoBytes []byte) string {
 	return strings.Replace(v4, "VERSION:4.0", "VERSION:3.0", 1)
 }
 
-func formatAdr(d models.CardData) string {
-	parts := []string{
-		"", // PO box
-		"", // extended
-		strings.TrimSpace(d.StreetNumber + " " + d.Street),
-		d.City,
-		d.State,
-		d.Zip,
-		d.Country,
+func formatAdr(venue, streetNum, street, city, state, zip, country string) string {
+	line := strings.TrimSpace(streetNum + " " + street)
+	if line == "" && venue != "" {
+		line = venue
 	}
-	if strings.Trim(strings.Join(parts[2:], " "), " ") == "" && d.Venue == "" {
+	parts := []string{"", "", line, city, state, zip, country}
+	if strings.Trim(strings.Join(parts[2:], " "), " ") == "" {
 		return ""
-	}
-	if parts[2] == "" && d.Venue != "" {
-		parts[2] = d.Venue
 	}
 	for i, p := range parts {
 		parts[i] = escape(p)
