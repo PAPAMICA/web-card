@@ -1,4 +1,5 @@
 import { contrast } from './color'
+import { isDarkBackground } from './logo'
 
 export const VBG_TEMPLATES = ['minimal', 'gradient', 'blur', 'block', 'geometric', 'corporate', 'mono', 'watermark', 'lowerthird', 'qrcorner'] as const
 export type VbgTemplate = (typeof VBG_TEMPLATES)[number]
@@ -51,7 +52,7 @@ export type VbgContent = {
   qrCaption: string
 }
 
-export type VbgImages = { logo?: HTMLImageElement | null; qr?: HTMLImageElement | null }
+export type VbgImages = { logo?: HTMLImageElement | null; logoDark?: HTMLImageElement | null; qr?: HTMLImageElement | null }
 
 const INK = '#0f172a'
 const PAPER = '#f8fafc'
@@ -191,7 +192,7 @@ function background(ctx: CanvasRenderingContext2D, o: VbgOptions, W: number, H: 
       if (o.gradient) {
         fill(ctx, o, 0, 0, W, H)
       }
-      const logo = images.logo
+      const logo = chooseLogo(images, o.gradient ? o.color1 : base)
       if (logo && logo.naturalWidth) {
         const box = H * 0.9
         const r = Math.min(box / logo.naturalWidth, box / logo.naturalHeight)
@@ -229,6 +230,34 @@ function background(ctx: CanvasRenderingContext2D, o: VbgOptions, W: number, H: 
     }
   }
   return { ink: baseInk }
+}
+
+/** Colour behind the logo for a template and corner, used to choose the logo variant. */
+export function logoBackground(o: VbgOptions, pos: LogoPos = o.logoPos): string {
+  const base = o.tone === 'dark' ? NIGHT : PAPER
+  const left = o.side === 'left'
+  const onLeft = pos.endsWith('l')
+  switch (o.template) {
+    case 'gradient':
+      return o.color1
+    case 'block':
+      return onLeft === left ? o.color1 : base
+    case 'corporate':
+      return pos.startsWith('b') ? o.color1 : base
+    case 'watermark':
+    case 'lowerthird':
+      return o.gradient ? o.color1 : base
+    case 'geometric':
+      return { tl: o.color1, tr: o.color2, br: o.accent, bl: o.color2, none: base }[pos]
+    case 'mono':
+      return o.tone === 'dark' ? '#111827' : '#ffffff'
+  }
+  return base
+}
+
+function chooseLogo(images: VbgImages, bg: string): HTMLImageElement | null | undefined {
+  if (images.logoDark && images.logoDark.naturalWidth && isDarkBackground(bg)) return images.logoDark
+  return images.logo && images.logo.naturalWidth ? images.logo : images.logoDark
 }
 
 function fitFont(ctx: CanvasRenderingContext2D, text: string, weight: number, size: number, family: string, maxW: number): number {
@@ -274,7 +303,7 @@ export function renderVbg(canvas: HTMLCanvasElement, W: number, H: number, o: Vb
   if (band) {
     y = band.y + (band.h - total) / 2 + 52 * s
   } else {
-    y = H - margin - total - (showQr && o.template !== 'qrcorner' ? 0 : 0) + 40 * s
+    y = H - margin - total + 40 * s
   }
   const textX = band && o.template === 'lowerthird' ? (left ? margin * 0.6 : W - margin * 0.6) : x
   // QR beside the text block on the outer edge, so the text column moves inwards.
@@ -311,7 +340,7 @@ export function renderVbg(canvas: HTMLCanvasElement, W: number, H: number, o: Vb
     }
   }
 
-  const logo = images.logo
+  const logo = chooseLogo(images, logoBackground(o))
   if (o.logoPos !== 'none' && logo && logo.naturalWidth) {
     // The logo is drawn as-is: no plate or fill behind it, transparency kept.
     const maxH = o.logoSize * s

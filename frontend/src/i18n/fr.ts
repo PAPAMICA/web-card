@@ -1,4 +1,6 @@
-export const fr = {
+import { featuresFr, mergeDeep } from './features'
+
+const frBase = {
   common: {
     retry: 'Réessayer',
     close: 'Fermer',
@@ -1047,6 +1049,8 @@ export const fr = {
     },
   },
 }
+
+export const fr = mergeDeep(frBase, featuresFr)
 
 type Widen<T> = T extends string ? string : { [K in keyof T]: Widen<T[K]> }
 export type Dict = Widen<typeof fr>

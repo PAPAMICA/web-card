@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconCheck, IconCode, IconCopy, IconDownload } from '../../components/icons'
 import { AButton, Button, ColorField, Field, Input, Panel, Segmented, Select, Tabs, Textarea, Toggle, cx, useErrorMessage, useToast } from '../../components/ui'
@@ -34,6 +34,7 @@ type SigOptions = {
   cta_url: string
   banner: boolean
   disclaimer: string
+  background: string
 }
 
 const HIDDEN_BY_DEFAULT: Field[] = ['qr', 'vcard', 'wallet']
@@ -61,6 +62,7 @@ function defaults(card: Card): SigOptions {
     cta_url: '',
     banner: false,
     disclaimer: '',
+    background: '',
   }
 }
 
@@ -91,6 +93,55 @@ function Range({ label, value, min, max, onChange }: { label: ReactNode; value: 
     <Field label={label}>
       <input type="range" min={min} max={max} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-full accent-brand-600" />
     </Field>
+  )
+}
+
+/**
+ * Shows the signature document at its natural size: the frame grows to the
+ * content height (no inner scroll) and only scrolls sideways on narrow screens.
+ * The document runs no script; allow-same-origin only lets us measure it.
+ */
+export function AutoFrame({ src, title }: { src: string; title: string }) {
+  const ref = useRef<HTMLIFrameElement>(null)
+  const [size, setSize] = useState<{ h: number; w?: number }>({ h: 160 })
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    let ro: ResizeObserver | undefined
+    const measure = () => {
+      const doc = el.contentDocument
+      if (!doc?.documentElement) return
+      const h = Math.ceil(doc.documentElement.scrollHeight)
+      const w = Math.ceil(doc.documentElement.scrollWidth)
+      setSize({ h: Math.max(h, 60), w: w > el.parentElement!.clientWidth ? w : undefined })
+    }
+    const onLoad = () => {
+      measure()
+      const doc = el.contentDocument
+      if (!doc?.body) return
+      doc.querySelectorAll('img').forEach((img) => img.addEventListener('load', measure))
+      if (typeof ResizeObserver !== 'undefined') {
+        ro = new ResizeObserver(measure)
+        ro.observe(doc.body)
+      }
+    }
+    el.addEventListener('load', onLoad)
+    return () => {
+      el.removeEventListener('load', onLoad)
+      ro?.disconnect()
+    }
+  }, [src])
+  return (
+    <iframe
+      ref={ref}
+      src={src}
+      title={title}
+      height={size.h}
+      width={size.w ?? '100%'}
+      scrolling="no"
+      sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      data-testid="signature-preview"
+    />
   )
 }
 
@@ -217,6 +268,8 @@ export function SignatureTab({ card }: { card: Card }) {
             <Button variant="ghost" size="sm" onClick={() => up({ color: card.color1, link: card.accent_color || card.color1, divider_color: card.color2 || card.color1, text: '#1f2937' })}>
               {t('signature.fromCard')}
             </Button>
+            <Toggle label={t('signature.background')} hint={t('signature.backgroundHint')} checked={o.background !== ''} onChange={(v) => up({ background: v ? card.color1 : '' })} />
+            {o.background !== '' && <ColorField label={t('signature.backgroundColor')} value={o.background} onChange={(v) => up({ background: v })} />}
             <Select label={t('signature.divider')} value={o.divider} onChange={(e) => up({ divider: e.target.value as SigOptions['divider'] })} options={(['solid', 'dashed', 'dotted', 'double', 'none'] as const).map((d) => ({ value: d, label: t('signature.dividers.' + d) }))} />
           </Group>
           <Group title={t('signature.socials')}>
@@ -254,7 +307,7 @@ export function SignatureTab({ card }: { card: Card }) {
           }
         >
           <div className={cx('signature-frame', dark && 'signature-frame-dark')}>
-            <iframe key={src + dark} src={`${src}${dark ? (query ? '&' : '?') + 'dark=1' : ''}`} title={t('signature.preview')} sandbox="allow-popups allow-popups-to-escape-sandbox" loading="lazy" />
+            <AutoFrame key={src + dark} src={`${src}${dark ? (query ? '&' : '?') + 'dark=1' : ''}`} title={t('signature.preview')} />
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button onClick={copyRich}>

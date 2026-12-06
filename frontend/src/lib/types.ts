@@ -69,7 +69,7 @@ export type CardData = {
   [key: string]: unknown
 }
 
-export type CardAssets = { avatar: string; welcome: string; logo: string; banner: string }
+export type CardAssets = { avatar: string; welcome: string; logo: string; logo_dark?: string; banner: string }
 
 export type WalletStyle = {
   theme: 'classic' | 'modern' | 'minimal' | 'dark'
@@ -86,6 +86,7 @@ export type Brand = {
   company?: string
   website?: string
   logo_url?: string
+  logo_dark_url?: string
   legal_footer?: string
   lock_theme?: boolean
   lock_colors?: boolean
@@ -110,6 +111,7 @@ export type Card = {
   color2: string
   accent_color: string
   qr_style: Partial<QrStyle>
+  vbg_options?: Record<string, unknown>
   design_id?: string
   design_name?: string
   data: CardData
@@ -203,6 +205,7 @@ export type Design = {
   include_logo: boolean
   include_banner: boolean
   logo?: string
+  logo_dark?: string
   banner?: string
   card_count: number
   updated_at: string

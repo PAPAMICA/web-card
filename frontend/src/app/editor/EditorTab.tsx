@@ -216,7 +216,7 @@ function IdentitySection({ draft, setData, set, card }: { draft: Draft; setData:
   )
 }
 
-const IMAGE_KINDS = ['avatar', 'logo', 'banner', 'welcome'] as const
+const IMAGE_KINDS = ['avatar', 'logo', 'logo_dark', 'banner', 'welcome'] as const
 
 function ImageSlot({ card, kind, onCardChange, onUploaded }: { card: Card; kind: (typeof IMAGE_KINDS)[number]; onCardChange: (c: Card) => void; onUploaded?: () => void }) {
   const { t } = useTranslation()
@@ -226,7 +226,7 @@ function ImageSlot({ card, kind, onCardChange, onUploaded }: { card: Card; kind:
   const site = useSite()
   const [busy, setBusy] = useState(false)
   const url = card.assets[kind]
-  const brandLogo = kind === 'logo' && card.brand?.lock_logo && card.brand.logo_url
+  const brandLogo = (kind === 'logo' || kind === 'logo_dark') && card.brand?.lock_logo && card.brand.logo_url
 
   async function upload(f: File) {
     if (site && f.size > site.max_upload_bytes) {
@@ -255,7 +255,7 @@ function ImageSlot({ card, kind, onCardChange, onUploaded }: { card: Card; kind:
 
   return (
     <div className="flex items-center gap-4 rounded-xl border border-line p-3">
-      <div className={cx('img-thumb', kind === 'banner' || kind === 'welcome' ? 'img-thumb-wide' : kind === 'avatar' ? 'img-thumb-round' : 'img-thumb-logo')}>{url ? <img src={url} alt="" /> : <IconImage size={20} className="text-muted" />}</div>
+      <div className={cx('img-thumb', kind === 'banner' || kind === 'welcome' ? 'img-thumb-wide' : kind === 'avatar' ? 'img-thumb-round' : kind === 'logo_dark' ? 'img-thumb-logo img-thumb-dark' : 'img-thumb-logo')}>{url ? <img src={url} alt="" /> : <IconImage size={20} className="text-muted" />}</div>
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-2 text-sm font-medium">
           {t('editor.images.' + kind)}

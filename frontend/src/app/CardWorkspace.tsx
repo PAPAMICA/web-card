@@ -161,10 +161,10 @@ export default function CardWorkspace({ admin }: { admin?: boolean }) {
       <Tabs value={current} onChange={(v) => nav(v === 'edit' ? base : `${base}/${v}`)} items={items} />
       {dirty && current !== 'edit' && <p className="mb-4 text-sm text-amber-700">{t('workspace.unsavedHint')}</p>}
       {current === 'edit' && <EditorTab card={card} draft={draft} setDraft={setDraft} onCardChange={setCard} />}
-      {current === 'share' && <ShareTab card={card} />}
+      {current === 'share' && <ShareTab card={card} onCardChange={setCard} />}
       {current === 'signature' && <SignatureTab card={card} />}
       {current === 'wallet' && <WalletTab card={card} draft={draft} setDraft={setDraft} />}
-      {current === 'backgrounds' && <BackgroundTab card={card} />}
+      {current === 'backgrounds' && <BackgroundTab card={card} onCardChange={setCard} />}
       {current === 'nfc' && <NfcTab card={card} />}
       {current === 'embed' && <EmbedTab card={card} />}
       {current === 'analytics' && <CardAnalyticsTab card={card} />}

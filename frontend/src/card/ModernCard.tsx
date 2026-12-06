@@ -51,7 +51,7 @@ export function ModernCard({ card, mode }: { card: PublicCard; mode: CardMode })
         {jobLine && <p className="wc-job">{jobLine}</p>}
         {str(d.company) && displayName(d) !== str(d.company) && <p className="wc-company">{str(d.company)}</p>}
         {str(d.headline) && <p className="wc-headline">{str(d.headline)}</p>}
-        {card.assets.logo && <img className="wc-logo" src={card.assets.logo} alt={str(d.company) || ''} />}
+        <CardLogo light={card.assets.logo} dark={card.assets.logo_dark} mode={card.color_mode} alt={str(d.company) || ''} />
       </div>
 
       <div className="wc-actions">
@@ -188,5 +188,18 @@ export function ModernCard({ card, mode }: { card: PublicCard; mode: CardMode })
 
       {live && shareOpen && <ShareSheet url={card.url} name={name} onClose={() => setShareOpen(false)} onShare={(m) => track(card.public_id, 'share', m, true)} />}
     </div>
+  )
+}
+
+/** The logo is never put on a plate: the variant made for the card background is shown instead. */
+function CardLogo({ light, dark, mode, alt }: { light?: string; dark?: string; mode: string; alt: string }) {
+  if (!light) return null
+  if (!dark || mode === 'light' || !mode) return <img className="wc-logo" src={light} alt={alt} />
+  if (mode === 'dark') return <img className="wc-logo" src={dark} alt={alt} />
+  return (
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcSet={dark} />
+      <img className="wc-logo" src={light} alt={alt} />
+    </picture>
   )
 }

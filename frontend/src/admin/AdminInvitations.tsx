@@ -4,7 +4,8 @@ import { IconMail } from '../components/icons'
 import { Button, ErrorBox, Input, Loading, Modal, PageHeader, Select, useConfirm, useErrorMessage, useToast } from '../components/ui'
 import { api } from '../lib/api'
 import { useAsync, useDocumentTitle } from '../lib/hooks'
-import type { Invitation, Organization, Role } from '../lib/types'
+import type { Card, Invitation, Organization, Role } from '../lib/types'
+import { CardPicker } from './AssignCardsModal'
 import { InvitationsTable } from '../app/OrgPage'
 
 export default function AdminInvitations() {
@@ -79,6 +80,7 @@ function AdminInviteModal({ onClose, onDone }: { onClose: () => void; onDone: ()
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<Role>('owner')
   const [lang, setLang] = useState(i18n.language === 'en' ? 'en' : 'fr')
+  const [cards, setCards] = useState<Card[]>([])
   const [busy, setBusy] = useState(false)
   const orgId = org || orgs.data?.[0]?.id || ''
   return (
@@ -97,7 +99,7 @@ function AdminInviteModal({ onClose, onDone }: { onClose: () => void; onDone: ()
             onClick={async () => {
               setBusy(true)
               try {
-                await api.post('/admin/invitations', { organization_id: orgId, email: email.trim(), role, lang })
+                await api.post('/admin/invitations', { organization_id: orgId, email: email.trim(), role, lang, card_ids: cards.map((c) => c.id) })
                 toast(t('invitations.sent', { email }))
                 onDone()
                 onClose()
@@ -131,6 +133,7 @@ function AdminInviteModal({ onClose, onDone }: { onClose: () => void; onDone: ()
               ]}
             />
           </div>
+          <CardPicker value={cards} onChange={setCards} />
         </>
       )}
     </Modal>

@@ -1,6 +1,7 @@
 import type { Dict } from './fr'
+import { featuresEn, mergeDeep } from './features'
 
-export const en: Dict = {
+const enBase = {
   common: {
     retry: 'Retry',
     close: 'Close',
@@ -1049,3 +1050,5 @@ export const en: Dict = {
     },
   },
 }
+
+export const en: Dict = mergeDeep(enBase, featuresEn)

@@ -1,0 +1,282 @@
+package httpapi
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"image"
+	"image/color"
+	"image/png"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/PAPAMICA/web-card/internal/auth"
+	"github.com/PAPAMICA/web-card/internal/models"
+	"github.com/PAPAMICA/web-card/internal/store"
+)
+
+func pngOf(t *testing.T, c color.Color, w, h int) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			img.Set(x, y, c)
+		}
+	}
+	var buf bytes.Buffer
+	must(t, png.Encode(&buf, img))
+	return buf.Bytes()
+}
+
+func (e *env) ownedCard(email string, data string) (*models.User, *models.ContactCard, reqOpt) {
+	e.t.Helper()
+	ctx := context.Background()
+	u, c := e.user(email, false)
+	org, err := e.st.CreateOrganization(ctx, "Org "+email)
+	must(e.t, err)
+	must(e.t, e.st.AddOrgMember(ctx, org.ID, u.ID, models.RoleOwner))
+	card, err := e.st.CreateCard(ctx, store.NewCard{OrgID: org.ID, PublicID: uuid.NewString(), Data: json.RawMessage(data), OwnerID: &u.ID})
+	must(e.t, err)
+	return u, card, withCookie(c)
+}
+
+var imgSrc = regexp.MustCompile(`<img src="([^"]+)"`)
+
+// The signature preview is a sandboxed document: every image must be an absolute
+// URL that a cross-origin (opaque) document is allowed to load.
+func TestSignaturePreviewImagesLoad(t *testing.T) {
+	e := newEnv(t)
+	_, card, as := e.ownedCard("sig@example.com", `{"firstname":"Ada","lastname":"Lovelace","company":"ACME","emails":[{"type":"work","value":"ada@example.com"}]}`)
+	base := "/api/cards/" + card.ID.String()
+	expect(t, e.do("POST", base+"/images/avatar", fileUpload(t, "a.png", pngOf(t, color.NRGBA{200, 30, 30, 255}, 40, 40)), as), 200, "avatar")
+	expect(t, e.do("POST", base+"/images/logo", fileUpload(t, "l.png", pngOf(t, color.NRGBA{20, 20, 20, 255}, 60, 20)), as), 200, "logo")
+	expect(t, e.do("POST", base+"/images/logo_dark", fileUpload(t, "d.png", pngOf(t, color.NRGBA{250, 250, 250, 255}, 60, 20)), as), 200, "dark logo")
+
+	rec := e.do("GET", base+"/signature?qr=1", nil, as)
+	expect(t, rec, 200, "signature document")
+	csp := rec.Header().Get("Content-Security-Policy")
+	for _, want := range []string{"img-src 'self' https: http: data:", "sandbox allow-same-origin", "default-src 'none'"} {
+		if !strings.Contains(csp, want) {
+			t.Fatalf("preview CSP lacks %q: %s", want, csp)
+		}
+	}
+	if strings.Contains(csp, "allow-scripts") {
+		t.Fatalf("preview must never run scripts: %s", csp)
+	}
+	srcs := imgSrc.FindAllStringSubmatch(rec.Body.String(), -1)
+	if len(srcs) < 3 {
+		t.Fatalf("expected photo, logo and QR images, got %v", srcs)
+	}
+	var logoSrc string
+	for _, m := range srcs {
+		src := strings.ReplaceAll(m[1], "&amp;", "&")
+		if !strings.HasPrefix(src, e.cfg.PublicBaseURL+"/") {
+			t.Fatalf("image URL must be absolute: %s", src)
+		}
+		if strings.Contains(src, "/assets/logo") {
+			logoSrc = src
+		}
+		u, _ := url.Parse(src)
+		img := e.do("GET", u.RequestURI(), nil)
+		expect(t, img, 200, "image "+src)
+		if ct := img.Header().Get("Content-Type"); !strings.HasPrefix(ct, "image/") {
+			t.Fatalf("%s served as %q", src, ct)
+		}
+		if corp := img.Header().Get("Cross-Origin-Resource-Policy"); corp != "cross-origin" {
+			t.Fatalf("%s has CORP %q: blocked in the sandboxed preview and webmails", src, corp)
+		}
+		cfg, _, err := image.DecodeConfig(bytes.NewReader(img.Body.Bytes()))
+		if err != nil || cfg.Width == 0 {
+			t.Fatalf("%s does not decode (naturalWidth 0): %v", src, err)
+		}
+	}
+	if !strings.Contains(logoSrc, "/assets/logo.") {
+		t.Fatalf("light background must use the regular logo, got %q", logoSrc)
+	}
+	dark := e.do("GET", base+"/signature?format=fragment&background=%230f172a", nil, as)
+	expect(t, dark, 200, "dark fragment")
+	if !strings.Contains(dark.Body.String(), "/assets/logo_dark.") {
+		t.Fatalf("dark background must use the dark logo: %s", truncate(dark.Body.String()))
+	}
+}
+
+func TestDarkLogoAssetsAndLegacyVCard(t *testing.T) {
+	e := newEnv(t)
+	e.importLegacy()
+	_, admin := e.user("admin@example.com", true)
+	orig, _ := os.ReadFile(filepath.Join(e.fixture, legacyID, "vcard.vcf"))
+	c, err := e.st.GetCardByPublicID(context.Background(), legacyID)
+	must(t, err)
+	base := "/api/cards/" + c.ID.String()
+
+	rec := e.do("POST", base+"/images/logo_dark", fileUpload(t, "d.png", pngOf(t, color.NRGBA{250, 250, 250, 255}, 30, 10)), withCookie(admin))
+	expect(t, rec, 200, "dark logo on legacy card")
+	var view struct {
+		Assets cardAssets `json:"assets"`
+	}
+	decode(t, rec, &view)
+	if view.Assets.LogoDark != "" {
+		t.Fatalf("a dark logo without a regular logo must not be exposed: %+v", view.Assets)
+	}
+	expect(t, e.do("POST", base+"/images/logo", fileUpload(t, "l.png", pngOf(t, color.NRGBA{10, 10, 10, 255}, 30, 10)), withCookie(admin)), 200, "logo")
+	decode(t, e.do("GET", "/api/public/cards/"+legacyID, nil), &view)
+	if view.Assets.Logo == "" || view.Assets.LogoDark == "" {
+		t.Fatalf("public card must expose both logos: %+v", view.Assets)
+	}
+	if got := e.do("GET", "/"+legacyID+"/vcard.vcf", nil).Body.Bytes(); !bytes.Equal(got, orig) {
+		t.Fatalf("logo uploads changed the legacy vCard:\n%s", got)
+	}
+	expect(t, e.do("DELETE", base+"/images/logo_dark", nil, withCookie(admin)), 200, "delete dark logo")
+}
+
+func TestVirtualBackgroundSaved(t *testing.T) {
+	e := newEnv(t)
+	_, card, as := e.ownedCard("vbg@example.com", `{"firstname":"Ada"}`)
+	p := "/api/cards/" + card.ID.String() + "/virtual-background"
+	expect(t, e.do("PUT", p, map[string]interface{}{"template": "nope"}, as), 400, "unknown template")
+	expect(t, e.do("PUT", p, map[string]interface{}{"template": "block", "color1": "red"}, as), 400, "bad colour")
+	opts := map[string]interface{}{"template": "qrcorner", "tone": "dark", "color1": "#112233", "side": "right", "qr": true, "logoSize": 150, "preset": "uhd", "format": "jpg", "evil": "<script>"}
+	expect(t, e.do("PUT", p, opts, as), 200, "save")
+	var view struct {
+		VbgOptions map[string]interface{} `json:"vbg_options"`
+	}
+	decode(t, e.do("GET", "/api/cards/"+card.ID.String(), nil, as), &view)
+	if view.VbgOptions["template"] != "qrcorner" || view.VbgOptions["preset"] != "uhd" || view.VbgOptions["logoSize"] != float64(150) {
+		t.Fatalf("saved options not reloaded: %v", view.VbgOptions)
+	}
+	if _, ok := view.VbgOptions["evil"]; ok {
+		t.Fatal("unknown keys must be dropped")
+	}
+	_, _, other := e.ownedCard("other@example.com", `{}`)
+	expect(t, e.do("PUT", p, opts, other), 404, "other user")
+}
+
+func TestQRStyleSavedAndPublic(t *testing.T) {
+	e := newEnv(t)
+	_, card, as := e.ownedCard("qr@example.com", `{"firstname":"Ada"}`)
+	p := "/api/cards/" + card.ID.String() + "/qr-style"
+	low := map[string]interface{}{"dots": "rounded", "corners": "square", "cornerDots": "square", "color": "#eeeeee", "color2": "#eeeeee", "gradient": "none", "eyeFrame": "#eeeeee", "eyeCenter": "#eeeeee", "background": "#ffffff", "margin": 10, "logo": "none"}
+	rec := e.do("PUT", p, low, as)
+	expect(t, rec, 400, "low contrast")
+	if !strings.Contains(rec.Body.String(), "qr_unreadable") {
+		t.Fatalf("error code: %s", rec.Body.String())
+	}
+	ok := map[string]interface{}{"dots": "dots", "corners": "extra-rounded", "cornerDots": "dot", "color": "#7c2d12", "color2": "#1e3a8a", "gradient": "linear", "eyeFrame": "#14532d", "eyeCenter": "#581c87", "background": "#ffffff", "margin": 10, "logo": "logo"}
+	expect(t, e.do("PUT", p, ok, as), 200, "save style")
+	svg := e.do("GET", "/"+card.PublicID+"/qr.svg", nil)
+	expect(t, svg, 200, "public svg")
+	for _, c := range []string{"#7c2d12", "#1e3a8a", "#14532d", "#581c87"} {
+		if !strings.Contains(svg.Body.String(), c) {
+			t.Fatalf("public SVG lacks saved colour %s", c)
+		}
+	}
+	pngRec := e.do("GET", "/"+card.PublicID+"/qr.png", nil)
+	expect(t, pngRec, 200, "public png")
+	if pngRec.Header().Get("Cross-Origin-Resource-Policy") != "cross-origin" {
+		t.Fatal("public QR must be embeddable in signatures")
+	}
+}
+
+func TestDesignApplyPropagateUnlink(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	u, c1, as := e.ownedCard("design@example.com", `{"firstname":"One"}`)
+	c2, err := e.st.CreateCard(ctx, store.NewCard{OrgID: c1.OrganizationID, PublicID: uuid.NewString(), Data: json.RawMessage(`{"firstname":"Two"}`), OwnerID: &u.ID})
+	must(t, err)
+	expect(t, e.do("PUT", "/api/cards/"+c1.ID.String(), map[string]interface{}{"data": map[string]string{"firstname": "One"}, "color1": "#123456", "color2": "#654321", "accent_color": "#ff8800", "theme": "bold"}, as), 200, "style card 1")
+
+	var d struct {
+		ID string `json:"id"`
+	}
+	rec := e.do("POST", "/api/designs", map[string]interface{}{"from_card_id": c1.ID.String(), "name": "Maison"}, as)
+	expect(t, rec, 201, "create design")
+	decode(t, rec, &d)
+	expect(t, e.do("POST", "/api/designs/"+d.ID+"/apply", map[string]interface{}{"card_ids": []string{c1.ID.String(), c2.ID.String()}}, as), 200, "apply")
+
+	got, _ := e.st.GetCard(ctx, c2.ID)
+	if got.Color1 != "#123456" || got.AccentColor != "#ff8800" || got.Theme != "bold" || got.DesignID == nil {
+		t.Fatalf("design not applied: %+v", got)
+	}
+	expect(t, e.do("PUT", "/api/designs/"+d.ID, map[string]interface{}{"color1": "#0a0a0a"}, as), 200, "edit design")
+	if got, _ = e.st.GetCard(ctx, c2.ID); got.Color1 != "#0a0a0a" {
+		t.Fatalf("linked card not updated: %s", got.Color1)
+	}
+	expect(t, e.do("PUT", "/api/cards/"+c2.ID.String(), map[string]interface{}{"data": map[string]string{"firstname": "Two"}, "color1": "#00ff00"}, as), 200, "own colour")
+	if got, _ = e.st.GetCard(ctx, c2.ID); got.DesignID != nil {
+		t.Fatal("editing the design of a card must make it independent")
+	}
+	if got, _ = e.st.GetCard(ctx, c1.ID); got.DesignID == nil {
+		t.Fatal("other linked cards stay linked")
+	}
+
+	_, _, other := e.ownedCard("intruder@example.com", `{}`)
+	expect(t, e.do("POST", "/api/designs/"+d.ID+"/apply", map[string]interface{}{"card_ids": []string{c1.ID.String()}}, other), 404, "other user's design")
+	expect(t, e.do("POST", "/api/designs", map[string]interface{}{"from_card_id": c1.ID.String(), "name": "Vol"}, other), 404, "other user's card")
+}
+
+func TestAdminAssignAndPreassignedInvitation(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	_, admin := e.user("root@example.com", true)
+	bob, _ := e.user("bob@example.com", false)
+	org, _ := e.st.CreateOrganization(ctx, "ACME")
+	card, err := e.st.CreateCard(ctx, store.NewCard{OrgID: org.ID, PublicID: uuid.NewString(), Data: json.RawMessage(`{"firstname":"Shared"}`)})
+	must(t, err)
+
+	rec := e.do("POST", "/api/admin/cards/assign", map[string]interface{}{"card_ids": []string{card.ID.String()}, "organization_id": org.ID.String(), "user_id": bob.ID.String(), "role": "member"}, withCookie(admin))
+	expect(t, rec, 200, "assign to existing user")
+	if got, _ := e.st.GetCard(ctx, card.ID); got.OwnerUserID == nil || *got.OwnerUserID != bob.ID {
+		t.Fatal("card not given to bob")
+	}
+	if role, ok, _ := e.st.UserOrgRole(ctx, org.ID, bob.ID); !ok || role != models.RoleMember {
+		t.Fatal("bob not added to the organisation")
+	}
+
+	rec = e.do("POST", "/api/admin/cards/assign", map[string]interface{}{"card_ids": []string{card.ID.String()}, "organization_id": org.ID.String(), "email": "new@example.com", "lang": "en"}, withCookie(admin))
+	expect(t, rec, 200, "assign to new user")
+	if !strings.Contains(rec.Body.String(), "invited") {
+		t.Fatalf("expected an invitation: %s", rec.Body.String())
+	}
+
+	// Pre-assigned cards are handed over when the invitation is accepted.
+	tok := "carol-token"
+	invID, err := e.st.CreateInvitation(ctx, org.ID, "carol@example.com", models.RoleMember, auth.HashToken(tok), time.Now().Add(time.Hour), bob.ID)
+	must(t, err)
+	must(t, e.st.SetInvitationDetails(ctx, invID, "en", []uuid.UUID{card.ID}))
+	if r := e.do("POST", "/invite", url.Values{"token": {tok}}); r.Code != 303 {
+		t.Fatalf("accept: %d", r.Code)
+	}
+	carol, err := e.st.GetUserByEmail(ctx, "carol@example.com")
+	must(t, err)
+	if got, _ := e.st.GetCard(ctx, card.ID); got.OwnerUserID == nil || *got.OwnerUserID != carol.ID {
+		t.Fatal("pre-assigned card not given to carol on first login")
+	}
+}
+
+func TestInvitationMailContent(t *testing.T) {
+	e := newEnv(t)
+	srv := New(e.cfg, e.st, nil)
+	exp := time.Date(2026, 12, 24, 17, 0, 0, 0, time.UTC)
+	cards := []store.InvitedCard{{Label: "Carte Ada"}, {Label: "Carte Bob"}}
+	fr := srv.invitationMail("fr", "Alice", "ACME", models.RoleMember, cards, "https://web-card.fr/invite?token=x", exp)
+	html, text := fr.HTML(), fr.Text()
+	for _, want := range []string{"ACME", "Carte Ada", "Carte Bob", "https://web-card.fr/invite?token=x", "24 décembre 2026"} {
+		if !strings.Contains(html, want) || !strings.Contains(text, want) {
+			t.Errorf("French invitation lacks %q", want)
+		}
+	}
+	if strings.Contains(html, "<script") || !strings.Contains(html, `lang="fr"`) {
+		t.Fatal("unsafe or wrong-language HTML")
+	}
+	en := srv.invitationMail("en", "", "ACME", models.RoleOwner, nil, "https://web-card.fr/invite?token=y", exp)
+	if !strings.Contains(en.Text(), "December 24, 2026") || !strings.Contains(en.HTML(), `lang="en"`) {
+		t.Fatalf("English invitation: %s", en.Text())
+	}
+}

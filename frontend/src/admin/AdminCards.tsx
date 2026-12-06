@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { IconSearch } from '../components/icons'
-import { ErrorBox, Input, Loading, PageHeader, Select, Table } from '../components/ui'
+import { Button, ErrorBox, Input, Loading, PageHeader, Select, Table } from '../components/ui'
+import { AssignCardsModal } from './AssignCardsModal'
 import { api, qs } from '../lib/api'
 import { displayName } from '../lib/card'
 import { useAsync, useDebounced, useDocumentTitle } from '../lib/hooks'
@@ -22,9 +23,27 @@ export default function AdminCards() {
   const orgs = useAsync(() => api.get<Organization[]>('/admin/orgs'), [])
   const res = useAsync(() => api.get<Card[]>(`/admin/cards${qs({ q: dq, source, status, org })}`), [dq, source, status, org])
   const list = res.data ?? []
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [assigning, setAssigning] = useState(false)
+  const selected = list.filter((c) => picked.has(c.id))
+  const toggle = (id: string) =>
+    setPicked((p) => {
+      const n = new Set(p)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
   return (
     <>
-      <PageHeader title={t('admin.cards.title')} description={t('admin.cards.subtitle', { count: list.length })} />
+      <PageHeader
+        title={t('admin.cards.title')}
+        description={t('admin.cards.subtitle', { count: list.length })}
+        actions={
+          <Button disabled={selected.length === 0} onClick={() => setAssigning(true)}>
+            {t('assign.action', { count: selected.length })}
+          </Button>
+        }
+      />
       <div className="mb-5 flex flex-wrap gap-3">
         <div className="relative w-full max-w-xs">
           <IconSearch size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
@@ -63,6 +82,15 @@ export default function AdminCards() {
         <Table>
           <thead>
             <tr>
+              <th className="w-8">
+                <input
+                  type="checkbox"
+                  className="accent-brand-600"
+                  aria-label={t('assign.selectAll')}
+                  checked={list.length > 0 && selected.length === list.length}
+                  onChange={(e) => setPicked(e.target.checked ? new Set(list.map((c) => c.id)) : new Set())}
+                />
+              </th>
               <th>{t('leads.card')}</th>
               <th className="hidden md:table-cell">{t('settings.organization')}</th>
               <th className="hidden lg:table-cell">{t('settings.owner')}</th>
@@ -74,6 +102,9 @@ export default function AdminCards() {
           <tbody>
             {list.map((c) => (
               <tr key={c.id} className="cursor-pointer" onClick={() => nav(`/admin/cards/${c.id}`)}>
+                <td onClick={(e) => e.stopPropagation()}>
+                  <input type="checkbox" className="accent-brand-600" aria-label={t('assign.select', { name: c.label || c.public_id })} checked={picked.has(c.id)} onChange={() => toggle(c.id)} />
+                </td>
                 <td>
                   <Link to={`/admin/cards/${c.id}`} className="font-medium hover:underline">
                     {c.label || displayName(c.data) || t('card.unnamed')}
@@ -91,6 +122,16 @@ export default function AdminCards() {
             ))}
           </tbody>
         </Table>
+      )}
+      {assigning && (
+        <AssignCardsModal
+          cards={selected}
+          onClose={() => setAssigning(false)}
+          onDone={() => {
+            setPicked(new Set())
+            res.reload()
+          }}
+        />
       )}
     </>
   )

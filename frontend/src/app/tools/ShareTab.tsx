@@ -40,7 +40,7 @@ function initialStyle(card: Card): QrStyle {
   }
 }
 
-export function ShareTab({ card }: { card: Card }) {
+export function ShareTab({ card, onCardChange }: { card: Card; onCardChange: (c: Card) => void }) {
   const { t } = useTranslation()
   const share = useAsync(() => api.get<ShareInfo>(`/cards/${card.id}/share`), [card.id, card.slug])
   if (share.loading && !share.data) return <Loading />
@@ -88,12 +88,12 @@ export function ShareTab({ card }: { card: Card }) {
           </div>
         </Panel>
       </div>
-      <QrDesigner card={card} data={s.qr_url} />
+      <QrDesigner card={card} data={s.qr_url} onSaved={(qr_style) => onCardChange({ ...card, qr_style })} />
     </div>
   )
 }
 
-function QrDesigner({ card, data }: { card: Card; data: string }) {
+function QrDesigner({ card, data, onSaved }: { card: Card; data: string; onSaved: (s: QrStyle) => void }) {
   const { t } = useTranslation()
   const toast = useToast()
   const errMsg = useErrorMessage()
@@ -128,6 +128,7 @@ function QrDesigner({ card, data }: { card: Card; data: string }) {
     try {
       await api.put(`/cards/${card.id}/qr-style`, st)
       setSaved(json)
+      onSaved(st)
       toast(t('qr.saved'))
     } catch (e) {
       toast(errMsg(e), 'danger')
