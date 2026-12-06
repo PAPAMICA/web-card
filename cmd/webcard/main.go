@@ -80,8 +80,7 @@ func runServer() {
 	}
 	defer pool.Close()
 
-	migDir := env("MIGRATIONS_DIR", "./migrations")
-	files, err := db.LoadMigrationsFromDir(migDir)
+	files, err := db.LoadMigrationsFromDir(cfg.MigrationsDir)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -95,9 +94,10 @@ func runServer() {
 	}
 
 	var staticFS fs.FS
-	dist := env("WEB_DIST", "./frontend/dist")
-	if info, err := os.Stat(dist); err == nil && info.IsDir() {
-		staticFS, _ = fs.Sub(os.DirFS(dist), ".")
+	if info, err := os.Stat(cfg.WebDist); err == nil && info.IsDir() {
+		staticFS = os.DirFS(cfg.WebDist)
+	} else {
+		log.Printf("front-end introuvable dans %s : seules l'API et les routes publiques répondront", cfg.WebDist)
 	}
 
 	srv := httpapi.New(cfg, st, staticFS)
@@ -105,13 +105,18 @@ func runServer() {
 		Addr:              cfg.HTTPAddr,
 		Handler:           srv.Router(),
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       60 * time.Second,
+		WriteTimeout:      120 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 
 	go func() {
 		tick := time.NewTicker(15 * time.Minute)
 		defer tick.Stop()
 		for range tick.C {
-			_ = st.PurgeExpiredAuth(context.Background())
+			if err := st.PurgeExpired(context.Background()); err != nil {
+				log.Printf("purge: %v", err)
+			}
 		}
 	}()
 
@@ -128,11 +133,4 @@ func runServer() {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	_ = server.Shutdown(shutdownCtx)
-}
-
-func env(k, def string) string {
-	if v := os.Getenv(k); v != "" {
-		return v
-	}
-	return def
 }
