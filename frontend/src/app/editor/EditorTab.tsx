@@ -9,6 +9,8 @@ import { useSite } from '../../lib/site'
 import { useCssVars } from '../../lib/hooks'
 import type { Card, CardData, PaletteSuggestion } from '../../lib/types'
 import type { Draft } from '../CardWorkspace'
+import { AvatarCropModal } from '../../components/AvatarCropModal'
+import { isSquareImage, loadImageFromFile } from '../../lib/avatarCrop'
 import { AddressesEditor, EmailsEditor, LinksEditor, PhonesEditor, SocialsEditor } from './ListEditors'
 import { ContrastBadge, PalettePanel } from './PalettePanel'
 import { DesignLinkPanel } from '../designs/DesignLinkPanel'
@@ -225,10 +227,11 @@ function ImageSlot({ card, kind, onCardChange, onUploaded }: { card: Card; kind:
   const errMsg = useErrorMessage()
   const site = useSite()
   const [busy, setBusy] = useState(false)
+  const [cropSource, setCropSource] = useState<Awaited<ReturnType<typeof loadImageFromFile>> | null>(null)
   const url = card.assets[kind]
   const brandLogo = (kind === 'logo' || kind === 'logo_dark') && card.brand?.lock_logo && card.brand.logo_url
 
-  async function upload(f: File) {
+  async function sendFile(f: File) {
     if (site && f.size > site.max_upload_bytes) {
       toast(t('errors.too_large'), 'danger')
       return
@@ -244,6 +247,36 @@ function ImageSlot({ card, kind, onCardChange, onUploaded }: { card: Card; kind:
       setBusy(false)
     }
   }
+
+  async function upload(f: File) {
+    if (kind === 'avatar') {
+      let loaded: Awaited<ReturnType<typeof loadImageFromFile>>
+      try {
+        loaded = await loadImageFromFile(f)
+      } catch {
+        toast(t('editor.avatarCrop.decodeError'), 'danger')
+        return
+      }
+      if (isSquareImage(loaded.width, loaded.height)) {
+        await sendFile(f)
+        URL.revokeObjectURL(loaded.url)
+        return
+      }
+      setCropSource(loaded)
+      return
+    }
+    await sendFile(f)
+  }
+
+  function closeCrop() {
+    if (cropSource) URL.revokeObjectURL(cropSource.url)
+    setCropSource(null)
+  }
+
+  async function confirmCrop(file: File) {
+    closeCrop()
+    await sendFile(file)
+  }
   async function remove() {
     if (!(await confirm({ title: t('editor.removeImage'), danger: true, confirm: t('common.remove') }))) return
     try {
@@ -254,6 +287,10 @@ function ImageSlot({ card, kind, onCardChange, onUploaded }: { card: Card; kind:
   }
 
   return (
+    <>
+    {kind === 'avatar' && (
+      <AvatarCropModal open={cropSource !== null} source={cropSource} onClose={closeCrop} onConfirm={confirmCrop} busy={busy} />
+    )}
     <div className="flex items-center gap-4 rounded-xl border border-line p-3">
       <div className={cx('img-thumb', kind === 'banner' || kind === 'welcome' ? 'img-thumb-wide' : kind === 'avatar' ? 'img-thumb-round' : kind === 'logo_dark' ? 'img-thumb-logo img-thumb-dark' : 'img-thumb-logo')}>{url ? <img src={url} alt="" /> : <IconImage size={20} className="text-muted" />}</div>
       <div className="min-w-0 flex-1">
@@ -277,6 +314,7 @@ function ImageSlot({ card, kind, onCardChange, onUploaded }: { card: Card; kind:
         </div>
       )}
     </div>
+    </>
   )
 }
 

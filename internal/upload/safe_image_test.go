@@ -38,6 +38,29 @@ func TestSaveSafeImageSizeLimit(t *testing.T) {
 	}
 }
 
+func TestSaveSafeAvatarImageCenterCrops(t *testing.T) {
+	var buf bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 400, 200))
+	for x := 0; x < 400; x++ {
+		for y := 0; y < 200; y++ {
+			img.Set(x, y, color.RGBA{10, 20, 200, 255})
+		}
+	}
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	path, err := SaveSafeAvatarImage(bytes.NewReader(buf.Bytes()), dir, "avatar", 100, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(path)
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(b))
+	if err != nil || cfg.Width != 100 || cfg.Height != 100 {
+		t.Fatalf("expected 100x100 square avatar, got %+v %v", cfg, err)
+	}
+}
+
 func TestSaveSafeImageReencodes(t *testing.T) {
 	var buf bytes.Buffer
 	img := image.NewRGBA(image.Rect(0, 0, 400, 200))
