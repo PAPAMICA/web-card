@@ -4,6 +4,19 @@ import { isDarkBackground } from './logo'
 export const VBG_TEMPLATES = ['minimal', 'gradient', 'blur', 'block', 'geometric', 'corporate', 'mono', 'watermark', 'lowerthird', 'qrcorner'] as const
 export type VbgTemplate = (typeof VBG_TEMPLATES)[number]
 
+/** Maps pre-v3 API style ids and saved `style` fields to the closest corporate template. */
+export const LEGACY_VBG_TEMPLATES: Record<string, VbgTemplate> = {
+  dark: 'mono',
+  light: 'minimal',
+  brand: 'block',
+}
+
+export function normalizeVbgTemplate(raw: unknown): VbgTemplate {
+  const s = typeof raw === 'string' ? raw : ''
+  if ((VBG_TEMPLATES as readonly string[]).includes(s)) return s as VbgTemplate
+  return LEGACY_VBG_TEMPLATES[s] ?? 'gradient'
+}
+
 export const VBG_PRESETS = {
   fhd: { w: 1920, h: 1080 },
   hd: { w: 1280, h: 720 },
@@ -99,108 +112,103 @@ function background(ctx: CanvasRenderingContext2D, o: VbgOptions, W: number, H: 
   ctx.fillRect(0, 0, W, H)
   switch (o.template) {
     case 'minimal': {
+      const ax = left ? 72 * s : W - 72 * s - 4 * s
       ctx.fillStyle = o.accent
-      ctx.fillRect(left ? 96 * s : W - 96 * s - 120 * s, H - 330 * s, 120 * s, 8 * s)
+      ctx.fillRect(ax, 72 * s, 4 * s, 96 * s)
+      ctx.strokeStyle = alpha(o.color1, 0.12)
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(left ? 72 * s : W - 72 * s, H - 120 * s)
+      ctx.lineTo(left ? 320 * s : W - 72 * s, H - 120 * s)
+      ctx.stroke()
       return { ink: baseInk }
     }
     case 'gradient': {
-      fill(ctx, { ...o, gradient: true }, 0, 0, W, H)
-      const v = ctx.createRadialGradient(W / 2, H / 2, H * 0.2, W / 2, H / 2, W * 0.75)
-      v.addColorStop(0, 'rgba(0,0,0,0)')
-      v.addColorStop(1, 'rgba(0,0,0,0.25)')
-      ctx.fillStyle = v
+      const g = ctx.createLinearGradient(0, 0, W, H)
+      g.addColorStop(0, o.color1)
+      g.addColorStop(1, o.color2)
+      ctx.fillStyle = g
+      ctx.fillRect(0, 0, W, H)
+      const wash = ctx.createRadialGradient(W / 2, H / 2, H * 0.15, W / 2, H / 2, W * 0.55)
+      wash.addColorStop(0, 'rgba(255,255,255,0.12)')
+      wash.addColorStop(1, 'rgba(0,0,0,0)')
+      ctx.fillStyle = wash
       ctx.fillRect(0, 0, W, H)
       return { ink: onColor(o.color1) }
     }
     case 'blur': {
       const blobs: [number, number, number, string][] = [
-        [0.15, 0.2, 0.55, o.color1],
-        [0.85, 0.3, 0.5, o.color2],
-        [0.6, 0.95, 0.6, o.accent],
-        [0.05, 0.9, 0.4, o.color2],
+        [0.08, 0.12, 0.5, o.color1],
+        [0.92, 0.18, 0.45, o.color2],
+        [0.1, 0.88, 0.4, o.color2],
+        [0.88, 0.85, 0.38, o.accent],
       ]
       for (const [x, y, r, c] of blobs) {
         const g = ctx.createRadialGradient(x * W, y * H, 0, x * W, y * H, r * W)
-        g.addColorStop(0, alpha(c, o.tone === 'dark' ? 0.55 : 0.45))
+        g.addColorStop(0, alpha(c, o.tone === 'dark' ? 0.35 : 0.28))
         g.addColorStop(1, alpha(c, 0))
         ctx.fillStyle = g
         ctx.fillRect(0, 0, W, H)
       }
-      // Soft vertical light shafts, like out-of-focus office windows.
-      for (let i = 0; i < 5; i++) {
-        const x = W * (0.3 + i * 0.1)
-        const g = ctx.createLinearGradient(x, 0, x + W * 0.05, 0)
+      for (let i = 0; i < 4; i++) {
+        const x = W * (0.28 + i * 0.12)
+        const g = ctx.createLinearGradient(x, 0, x + W * 0.04, 0)
         g.addColorStop(0, 'rgba(255,255,255,0)')
-        g.addColorStop(0.5, `rgba(255,255,255,${o.tone === 'dark' ? 0.04 : 0.18})`)
+        g.addColorStop(0.5, `rgba(255,255,255,${o.tone === 'dark' ? 0.03 : 0.12})`)
         g.addColorStop(1, 'rgba(255,255,255,0)')
         ctx.fillStyle = g
-        ctx.fillRect(x, 0, W * 0.05, H)
+        ctx.fillRect(x, 0, W * 0.04, H)
       }
       return { ink: baseInk }
     }
     case 'block': {
-      const bw = W * 0.36
+      const bw = W * 0.34
       fill(ctx, o, left ? 0 : W - bw, 0, bw, H)
       ctx.fillStyle = o.accent
-      ctx.fillRect(left ? bw : W - bw - 14 * s, 0, 14 * s, H)
+      const stripe = 4 * s
+      ctx.fillRect(left ? bw - stripe : W - bw, 0, stripe, H)
       return { ink: onColor(o.color1) }
     }
     case 'geometric': {
-      const shapes: [number, number, number, string, number][] = [
-        [0, 0, 420, o.color1, 0.9],
-        [W / s, 0, 300, o.color2, 0.85],
-        [W / s, H / s, 460, o.accent, 0.8],
-        [0, H / s, 260, o.color2, 0.6],
-      ]
-      for (const [x, y, r, c, a] of shapes) {
-        ctx.fillStyle = alpha(c, a)
-        ctx.beginPath()
-        ctx.moveTo(x * s, y * s)
-        ctx.lineTo(x * s + (x === 0 ? r : -r) * s, y * s)
-        ctx.lineTo(x * s, y * s + (y === 0 ? r : -r) * s)
-        ctx.closePath()
-        ctx.fill()
+      ctx.fillStyle = alpha(o.color1, o.tone === 'dark' ? 0.06 : 0.05)
+      const step = 28 * s
+      for (let y = 0; y < H; y += step) {
+        for (let x = 0; x < W; x += step) {
+          ctx.fillRect(x + step * 0.35, y + step * 0.35, 2 * s, 2 * s)
+        }
       }
-      ctx.strokeStyle = alpha(o.color1, 0.25)
-      ctx.lineWidth = 6 * s
-      for (const [cx, cy, r] of [
-        [0.12, 0.62, 90],
-        [0.9, 0.55, 60],
-      ] as const) {
-        ctx.beginPath()
-        ctx.arc(cx * W, cy * H, r * s, 0, Math.PI * 2)
-        ctx.stroke()
-      }
+      ctx.fillStyle = alpha(o.accent, 0.07)
+      ctx.fillRect(left ? 0 : W - W * 0.22, 0, W * 0.22, H)
       return { ink: baseInk }
     }
     case 'corporate': {
-      const bh = 230 * s
-      fill(ctx, o, 0, H - bh, W, bh)
+      const bh = 200 * s
+      const y = H - bh
+      fill(ctx, { ...o, gradient: false }, 0, y, W, bh)
       ctx.fillStyle = o.accent
-      ctx.fillRect(0, H - bh - 10 * s, W, 10 * s)
-      return { ink: onColor(o.color1), band: { y: H - bh, h: bh } }
+      ctx.fillRect(0, y - 3 * s, W, 3 * s)
+      return { ink: onColor(o.color1), band: { y, h: bh } }
     }
     case 'mono': {
-      const g = ctx.createLinearGradient(0, 0, 0, H)
-      g.addColorStop(0, o.tone === 'dark' ? '#111827' : '#ffffff')
-      g.addColorStop(1, o.tone === 'dark' ? '#030712' : '#e2e8f0')
-      ctx.fillStyle = g
-      ctx.fillRect(0, 0, W, H)
+      if (o.tone === 'dark') {
+        ctx.fillStyle = '#0f172a'
+        ctx.fillRect(0, 0, W, H)
+      }
+      ctx.fillStyle = o.accent
+      ctx.fillRect(0, 0, W, 4 * s)
       return { ink: baseInk }
     }
     case 'watermark': {
-      if (o.gradient) {
-        fill(ctx, o, 0, 0, W, H)
-      }
+      if (o.gradient) fill(ctx, o, 0, 0, W, H)
       const logo = chooseLogo(images, o.gradient ? o.color1 : base)
       if (logo && logo.naturalWidth) {
-        const box = H * 0.9
+        const box = H * 0.75
         const r = Math.min(box / logo.naturalWidth, box / logo.naturalHeight)
         const w = logo.naturalWidth * r
         const h = logo.naturalHeight * r
         ctx.save()
-        ctx.globalAlpha = 0.08
-        ctx.drawImage(logo, left ? W - w * 0.75 : -w * 0.25, (H - h) / 2, w, h)
+        ctx.globalAlpha = 0.05
+        ctx.drawImage(logo, (W - w) / 2, (H - h) / 2, w, h)
         ctx.restore()
       }
       return { ink: o.gradient ? onColor(o.color1) : baseInk }
@@ -208,24 +216,26 @@ function background(ctx: CanvasRenderingContext2D, o: VbgOptions, W: number, H: 
     case 'lowerthird': {
       if (o.gradient) {
         fill(ctx, o, 0, 0, W, H)
-        ctx.fillStyle = o.tone === 'dark' ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.35)'
+        ctx.fillStyle = o.tone === 'dark' ? 'rgba(15,23,42,0.4)' : 'rgba(248,250,252,0.5)'
         ctx.fillRect(0, 0, W, H)
       }
-      const bw = W * 0.42
-      const bh = 190 * s
-      const y = H - bh - 90 * s
-      const x = left ? 0 : W - bw
-      ctx.fillStyle = o.tone === 'dark' ? 'rgba(15,23,42,0.88)' : 'rgba(255,255,255,0.92)'
-      ctx.fillRect(x, y, bw, bh)
+      const bw = W * 0.38
+      const bh = 176 * s
+      const y = H - bh - 84 * s
+      const x = left ? 72 * s : W - bw - 72 * s
+      ctx.fillStyle = o.tone === 'dark' ? 'rgba(15,23,42,0.9)' : 'rgba(255,255,255,0.94)'
+      roundRect(ctx, x, y, bw, bh, 12 * s)
+      ctx.fill()
       ctx.fillStyle = o.accent
-      ctx.fillRect(left ? x + bw - 12 * s : x, y, 12 * s, bh)
-      ctx.fillStyle = o.color1
-      ctx.fillRect(x, y + bh, bw, 8 * s)
+      ctx.fillRect(left ? x + bw - 4 * s : x, y, 4 * s, bh)
       return { ink: baseInk, band: { y, h: bh } }
     }
     case 'qrcorner': {
-      ctx.fillStyle = alpha(o.color1, o.tone === 'dark' ? 0.25 : 0.08)
-      ctx.fillRect(left ? 0 : W - W * 0.3, 0, W * 0.3, H)
+      ctx.strokeStyle = alpha(o.color1, o.tone === 'dark' ? 0.2 : 0.1)
+      ctx.lineWidth = 1
+      const pad = 72 * s
+      const side = left ? pad : W - pad - W * 0.26
+      ctx.strokeRect(side, pad, W * 0.26, H * 0.42)
       return { ink: baseInk }
     }
   }
@@ -248,7 +258,7 @@ export function logoBackground(o: VbgOptions, pos: LogoPos = o.logoPos): string 
     case 'lowerthird':
       return o.gradient ? o.color1 : base
     case 'geometric':
-      return { tl: o.color1, tr: o.color2, br: o.accent, bl: o.color2, none: base }[pos]
+      return base
     case 'mono':
       return o.tone === 'dark' ? '#111827' : '#ffffff'
   }
@@ -279,9 +289,9 @@ export function renderVbg(canvas: HTMLCanvasElement, W: number, H: number, o: Vb
   const left = o.side === 'left'
   const family = VBG_FONTS[o.font] ?? VBG_FONTS.inter
   const { ink, band } = background(ctx, o, W, H, s, images)
-  const margin = 96 * s
-  // The middle of the frame stays clear for the person.
-  const maxW = W * 0.3
+  const margin = 88 * s
+  // Keep the centre ~40% of the frame clear for the speaker.
+  const maxW = W * 0.28
   const x = left ? margin : W - margin
   ctx.textAlign = left ? 'left' : 'right'
   ctx.textBaseline = 'alphabetic'

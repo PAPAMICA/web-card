@@ -307,6 +307,9 @@ func (s *Server) handlePublicGoogleWallet(w http.ResponseWriter, r *http.Request
 var vbgTemplates = map[string]bool{"minimal": true, "gradient": true, "blur": true, "block": true, "geometric": true,
 	"corporate": true, "mono": true, "watermark": true, "lowerthird": true, "qrcorner": true}
 
+// legacyVbgTemplates maps retired style ids saved before the canvas redesign.
+var legacyVbgTemplates = map[string]string{"dark": "mono", "light": "minimal", "brand": "block"}
+
 // validVbgOptions checks the options drawn by the client renderer. Unknown keys
 // are dropped, so the stored JSON stays small and predictable.
 func validVbgOptions(in map[string]interface{}) (map[string]interface{}, error) {
@@ -316,11 +319,20 @@ func validVbgOptions(in map[string]interface{}) (map[string]interface{}, error) 
 		"logoPos": {"tl", "tr", "bl", "br", "none"}, "preset": {"fhd", "hd", "uhd", "teams", "zoom", "meet"},
 		"format": {"png", "jpg"},
 	}
+	if _, hasTpl := in["template"]; !hasTpl {
+		if st, ok := in["style"].(string); ok && st != "" {
+			in["template"] = st
+		}
+	}
 	out := map[string]interface{}{}
 	for k, v := range in {
 		switch k {
 		case "template":
-			if s, _ := v.(string); vbgTemplates[s] {
+			s, _ := v.(string)
+			if m, ok := legacyVbgTemplates[s]; ok {
+				s = m
+			}
+			if vbgTemplates[s] {
 				out[k] = s
 			} else {
 				return nil, validationError("modèle de fond inconnu")

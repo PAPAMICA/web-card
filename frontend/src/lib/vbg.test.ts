@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { logoBackground, type VbgOptions } from './vbg'
+import { logoBackground, normalizeVbgTemplate, type VbgOptions } from './vbg'
 
 const base: VbgOptions = {
   template: 'minimal',
@@ -18,6 +18,15 @@ const base: VbgOptions = {
   logoPos: 'tl',
   logoSize: 120,
 }
+
+describe('normalizeVbgTemplate', () => {
+  it('maps legacy API style ids', () => {
+    expect(normalizeVbgTemplate('dark')).toBe('mono')
+    expect(normalizeVbgTemplate('light')).toBe('minimal')
+    expect(normalizeVbgTemplate('brand')).toBe('block')
+    expect(normalizeVbgTemplate('corporate')).toBe('corporate')
+  })
+})
 
 describe('logoBackground', () => {
   it('follows the tone on plain templates', () => {
