@@ -17,8 +17,11 @@ import (
 // Layouts lists the available designs, in the order shown to the user.
 var Layouts = []string{"corporate", "split", "modern", "executive", "compact", "centered"}
 
-// emailMaxWidth is the outer signature width (px) that stays readable on phone mail clients.
-const emailMaxWidth = 420
+// emailTableWidth is the fixed outer signature width (px). Apple Mail on iOS scales wide
+// tables down to fit the viewport; a narrow max-width squeezes the contact column.
+const emailTableWidth = 600
+
+const nowrapContact = "white-space:nowrap;word-break:keep-all;"
 
 // emailDefaultCardBG is applied when the user leaves background empty so Apple Mail
 // dark mode does not paint body text colour over a light signature card.
@@ -457,8 +460,8 @@ func (r renderer) link(href, label, color string, bold bool) string {
 		w = "font-weight:bold;"
 	}
 	return fmt.Sprintf(
-		`<a href="%s" target="_blank" x-apple-data-detectors="false" style="color:%s;text-decoration:none;%s"><span class="wc-sig-a" style="color:%s;-webkit-text-fill-color:%s;text-decoration:none;%s">%s</span></a>`,
-		esc(h), color, w, color, color, w, esc(label),
+		`<a href="%s" target="_blank" x-apple-data-detectors="false" style="color:%s;text-decoration:none;%s%s"><span class="wc-sig-a" style="color:%s;-webkit-text-fill-color:%s;text-decoration:none;%s%s">%s</span></a>`,
+		esc(h), color, w, nowrapContact, color, color, w, nowrapContact, esc(label),
 	)
 }
 
@@ -668,7 +671,7 @@ func (r renderer) contactCell(c contact) string {
 	if c.label != "" && (o.IconStyle == "none" || r.on("labels")) {
 		label = fmt.Sprintf(`<span class="wc-sig-t" style="color:%s;-webkit-text-fill-color:%s;">%s</span>&nbsp;&nbsp;`, r.muted, r.muted, esc(c.label))
 	}
-	fmt.Fprintf(&b, `<td valign="middle" style="font-size:%dpx;line-height:%dpx;color:%s;white-space:nowrap;">%s%s</td>`, ts, lh, r.text, label, c.html)
+	fmt.Fprintf(&b, `<td valign="middle" style="font-size:%dpx;line-height:%dpx;color:%s;%s">%s%s</td>`, ts, lh, r.text, nowrapContact, label, c.html)
 	b.WriteString(`</tr></table>`)
 	return b.String()
 }
@@ -761,8 +764,8 @@ func (r renderer) button(label, href string, primary bool) string {
 	if bg != "" {
 		bgAttr, bgCSS = fmt.Sprintf(` bgcolor="%s"`, bg), "background-color:"+bg+";"
 	}
-	return fmt.Sprintf(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center"%s style="%sborder:1px solid %s;border-radius:4px;padding:6px 14px;mso-padding-alt:6px 14px;"><a href="%s" target="_blank" x-apple-data-detectors="false" style="color:%s;text-decoration:none;font-size:%dpx;line-height:16px;font-weight:bold;font-family:%s;display:inline-block;white-space:nowrap;"><span class="wc-sig-a" style="color:%s;-webkit-text-fill-color:%s;text-decoration:none;font-size:%dpx;line-height:16px;font-weight:bold;font-family:%s;white-space:nowrap;">%s</span></a></td></tr></table>`,
-		bgAttr, bgCSS, border, esc(h), fg, r.o.TextSize-1, r.font, fg, fg, r.o.TextSize-1, r.font, esc(label))
+	return fmt.Sprintf(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center"%s style="%sborder:1px solid %s;border-radius:4px;padding:6px 14px;mso-padding-alt:6px 14px;%s"><a href="%s" target="_blank" x-apple-data-detectors="false" style="color:%s;text-decoration:none;font-size:%dpx;line-height:16px;font-weight:bold;font-family:%s;display:inline-block;%s"><span class="wc-sig-a" style="color:%s;-webkit-text-fill-color:%s;text-decoration:none;font-size:%dpx;line-height:16px;font-weight:bold;font-family:%s;%s">%s</span></a></td></tr></table>`,
+		bgAttr, bgCSS, border, nowrapContact, esc(h), fg, r.o.TextSize-1, r.font, nowrapContact, fg, fg, r.o.TextSize-1, r.font, nowrapContact, esc(label))
 }
 
 func (r renderer) actions() string {
@@ -838,6 +841,27 @@ func (r renderer) borderCSS(side string) string {
 		return ""
 	}
 	return fmt.Sprintf("border-%s:1px %s %s;", side, r.o.Divider, r.o.DividerColor)
+}
+
+// mainColWidths reserves explicit pixel widths for the photo/logo, contact and QR columns.
+func (r renderer) mainColWidths(hasLeft, hasRight bool) (left, mid, right int) {
+	inner := emailTableWidth - 24
+	mid = inner
+	if hasLeft {
+		left = max(r.o.PhotoSize, r.o.LogoWidth) + 16
+		if left < 72 {
+			left = 72
+		}
+		mid -= left
+	}
+	if hasRight {
+		right = 92
+		mid -= right
+	}
+	if mid < 300 {
+		mid = 300
+	}
+	return left, mid, right
 }
 
 // rule is a horizontal divider; `width` 0 spans the column.
@@ -1022,8 +1046,8 @@ func Render(d carddata.Data, a Assets, o Options) string {
 	if o.Background != "" {
 		bgCSS += "border-collapse:separate;border-radius:8px;"
 	}
-	fmt.Fprintf(&b, `<table role="presentation" class="wc-sig-bg" cellpadding="0" cellspacing="0" border="0" width="%d"%s style="border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;max-width:%dpx;width:100%%;font-family:%s;font-size:%dpx;line-height:%dpx;color:%s;%s">`,
-		emailMaxWidth, bgAttr, emailMaxWidth, r.font, o.TextSize, o.TextSize+6, r.text, bgCSS)
+	fmt.Fprintf(&b, `<table role="presentation" class="wc-sig-bg" cellpadding="0" cellspacing="0" border="0" width="%d"%s style="border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;width:%dpx;font-family:%s;font-size:%dpx;line-height:%dpx;color:%s;%s">`,
+		emailTableWidth, bgAttr, emailTableWidth, r.font, o.TextSize, o.TextSize+6, r.text, bgCSS)
 	outerPad := fmt.Sprintf("padding:%dpx %dpx;", pad+4, pad+8)
 	fmt.Fprintf(&b, `<tr><td bgcolor="%s" style="%sbackground-color:%s;color:%s;">`, cardBG, outerPad, cardBG, r.text)
 
@@ -1037,25 +1061,31 @@ func Render(d carddata.Data, a Assets, o Options) string {
 		rows = append(rows, fmt.Sprintf(`<tr><td style="padding:0 0 %dpx 0;%s">%s</td></tr>`, pad, r.alignCSS(), s))
 	}
 	var main strings.Builder
-	main.WriteString(`<table role="presentation" cellpadding="0" cellspacing="0" border="0"` + r.alignAttr() + ` style="border-collapse:collapse;"><tr>`)
+	hasLeft, hasRight := len(left) > 0, len(right) > 0
+	leftW, midW, rightW := r.mainColWidths(hasLeft, hasRight)
+	main.WriteString(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="` + fmt.Sprint(emailTableWidth-24) + `" style="border-collapse:collapse;width:` + fmt.Sprint(emailTableWidth-24) + `px;"><tr>`)
 	ruleOnContent := o.Layout == "corporate" || o.Layout == "executive" || o.Layout == "compact"
 	if s := stackImgs(pad, left...); s != "" {
 		border := ""
 		if ruleOnContent {
 			border = r.borderCSS("right")
 		}
-		fmt.Fprintf(&main, `<td valign="top" style="padding:0 %dpx 0 0;%s">%s</td>`, pad+2, border, s)
-		fmt.Fprintf(&main, `<td valign="top" style="padding:0 0 0 %dpx;%s">%s</td>`, map[bool]int{true: pad + 2, false: 0}[border != ""], r.alignCSS(), r.content())
+		fmt.Fprintf(&main, `<td valign="top" width="%d" style="width:%dpx;padding:0 %dpx 0 0;%s">%s</td>`, leftW, leftW, pad+2, border, s)
+		fmt.Fprintf(&main, `<td valign="top" width="%d" style="width:%dpx;padding:0 0 0 %dpx;%s">%s</td>`, midW, midW, map[bool]int{true: pad + 2, false: 0}[border != ""], r.alignCSS(), r.content())
 	} else {
-		fmt.Fprintf(&main, `<td valign="top" style="padding:0;%s">%s</td>`, r.alignCSS(), r.content())
+		w := midW
+		if !hasRight {
+			w = emailTableWidth - 24
+		}
+		fmt.Fprintf(&main, `<td valign="top" width="%d" style="width:%dpx;padding:0;%s">%s</td>`, w, w, r.alignCSS(), r.content())
 	}
 	if s := stackImgs(pad, right...); s != "" {
 		border := ""
 		if ruleOnContent && len(left) == 0 {
 			border = r.borderCSS("left")
 		}
-		fmt.Fprintf(&main, `<td valign="top" style="padding:0 0 0 %dpx;%s"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr><td style="padding:0 0 0 %dpx;">%s</td></tr></table></td>`,
-			pad+2, border, map[bool]int{true: pad + 2, false: 0}[border != ""], s)
+		fmt.Fprintf(&main, `<td valign="top" width="%d" style="width:%dpx;padding:0 0 0 %dpx;%s"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr><td style="padding:0 0 0 %dpx;">%s</td></tr></table></td>`,
+			rightW, rightW, pad+2, border, map[bool]int{true: pad + 2, false: 0}[border != ""], s)
 	}
 	main.WriteString(`</tr></table>`)
 	rows = append(rows, `<tr><td style="padding:0;">`+main.String()+`</td></tr>`)
@@ -1092,5 +1122,5 @@ func CopyPage(fragment, instructions string) string {
 		inst = `<p style="margin:0 0 16px;font-family:system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.45;color:#334155;max-width:640px;">` + esc(inst) + `</p>`
 	}
 	return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><title>Signature</title></head><body style="margin:0;padding:16px;background:#f8fafc;color-scheme:light only;-webkit-user-select:text;user-select:text;">` + inst +
-		`<div id="signature" style="display:inline-block;max-width:420px;width:100%;">` + fragment + `</div></body></html>`
+		`<div id="signature" style="display:inline-block;max-width:100%;">` + fragment + `</div></body></html>`
 }

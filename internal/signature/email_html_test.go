@@ -1,6 +1,7 @@
 package signature
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -51,9 +52,21 @@ func assertExportedEmailHTML(t *testing.T, html string) {
 	if strings.Contains(html, "ada@example.com") {
 		idx := strings.Index(html, "ada@example.com")
 		chunk := html[max(0, idx-300):]
-		if !strings.Contains(chunk, "white-space:nowrap") {
-			t.Fatal("email display cell must be nowrap")
+		if !strings.Contains(chunk, "white-space:nowrap") || !strings.Contains(chunk, "word-break:keep-all") {
+			t.Fatal("email display cell must be nowrap with keep-all")
 		}
+	}
+	if strings.Contains(html, "example.com") {
+		idx := strings.Index(html, `href="https://example.com"`)
+		if idx >= 0 {
+			chunk := html[max(0, idx):min(len(html), idx+500)]
+			if !strings.Contains(chunk, "white-space:nowrap") {
+				t.Fatal("website link must be nowrap")
+			}
+		}
+	}
+	if strings.Contains(html, "break-all") || strings.Contains(html, "overflow-wrap:anywhere") {
+		t.Fatal("contact cells must not use break-all or overflow-wrap:anywhere")
 	}
 	for _, line := range strings.Split(html, "\n") {
 		if !strings.Contains(line, "<td") {
@@ -76,7 +89,7 @@ func assertExportedEmailHTML(t *testing.T, html string) {
 }
 
 func TestAllLayoutsExportedEmailHTML(t *testing.T) {
-	o := Options{Show: all(), Background: "#f3f4f6"}
+	o := Options{Show: all(), Background: "#f3f4f6", BookingURL: "https://cal.example/ada", BookingLabel: "Prendre RDV"}
 	for _, l := range Layouts {
 		t.Run(l, func(t *testing.T) {
 			out := Render(sample(), assets, o)
@@ -84,10 +97,35 @@ func TestAllLayoutsExportedEmailHTML(t *testing.T) {
 			if !reIconVersion.MatchString(out) {
 				t.Fatal("icon URLs must be cache-busted")
 			}
-			if !strings.Contains(out, `max-width:420px`) {
-				t.Fatal("missing mobile-safe max width")
+			if strings.Contains(out, `max-width:420px`) {
+				t.Fatal("must not cap signature at 420px")
+			}
+			if !strings.Contains(out, fmt.Sprintf(`width:%dpx`, emailTableWidth)) {
+				t.Fatalf("missing fixed table width %dpx", emailTableWidth)
+			}
+			if !strings.Contains(out, `width="`+fmt.Sprint(emailTableWidth)+`"`) {
+				t.Fatalf("missing width attribute %d on outer table", emailTableWidth)
+			}
+			if !strings.Contains(out, "Prendre RDV") {
+				t.Fatal("missing booking button label in sample")
+			}
+			idx := strings.Index(out, "Prendre RDV")
+			btn := out[max(0, idx-200):min(len(out), idx+80)]
+			if !strings.Contains(btn, "white-space:nowrap") {
+				t.Fatal("booking button must be nowrap")
 			}
 		})
+	}
+}
+
+func TestCopyPageEmbedsFragmentWithoutNarrowWrapper(t *testing.T) {
+	frag := Render(sample(), assets, Options{Show: all(), BookingURL: "https://cal.example/ada", BookingLabel: "Prendre RDV"})
+	page := CopyPage(frag, "hint")
+	if strings.Contains(page, "max-width:420") {
+		t.Fatal("public copy page must not narrow the signature")
+	}
+	if !strings.Contains(page, frag) {
+		t.Fatal("public page must embed the same fragment as the in-app copy API")
 	}
 }
 
