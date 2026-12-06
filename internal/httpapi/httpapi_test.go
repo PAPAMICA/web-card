@@ -222,7 +222,17 @@ func TestLegacyPublicRoutes(t *testing.T) {
 	}
 	expect(t, e.do("GET", "/"+legacyID+"/qr.png", nil), 200, "qr")
 	expect(t, e.do("GET", "/"+legacyID+"/card.css", nil), 200, "card.css")
-	expect(t, e.do("GET", "/"+legacyID+"/embed", nil), 200, "embed")
+	embed := e.do("GET", "/"+legacyID+"/embed", nil)
+	expect(t, embed, 200, "embed")
+	if csp := embed.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "frame-ancestors *") || embed.Header().Get("X-Frame-Options") != "" {
+		t.Fatalf("embed must be frameable, got CSP %q XFO %q", csp, embed.Header().Get("X-Frame-Options"))
+	}
+	for _, p := range []string{"/" + legacyID + "/", "/" + legacyID, "/template/"} {
+		page := e.do("GET", p, nil)
+		if csp := page.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "frame-ancestors 'none'") || page.Header().Get("X-Frame-Options") != "DENY" {
+			t.Fatalf("%s must refuse framing, got CSP %q XFO %q", p, csp, page.Header().Get("X-Frame-Options"))
+		}
+	}
 	if e.do("GET", "/ffffffff-ffff-4fff-8fff-ffffffffffff/", nil).Code != 404 {
 		t.Fatal("unknown card must be 404")
 	}

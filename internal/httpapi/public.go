@@ -3,7 +3,6 @@ package httpapi
 import (
 	"encoding/json"
 	"fmt"
-	"html"
 	"image/color"
 	"net/http"
 	"os"
@@ -99,6 +98,12 @@ func (s *Server) track(r *http.Request, c *models.ContactCard, event string, met
 // --- card page (SPA with server-side meta) ---
 
 func (s *Server) handlePublicCardPage(w http.ResponseWriter, r *http.Request, c *models.ContactCard) {
+	s.renderCardPage(w, r, c, false)
+}
+
+// renderCardPage serves the SPA for a card. Only the /embed variant may be framed
+// by third-party sites; the canonical page refuses framing (clickjacking on the lead form).
+func (s *Server) renderCardPage(w http.ResponseWriter, r *http.Request, c *models.ContactCard, embed bool) {
 	d := carddata.Parse(c.Data)
 	name := carddata.DisplayName(d)
 	if name == "" {
@@ -109,10 +114,14 @@ func (s *Server) handlePublicCardPage(w http.ResponseWriter, r *http.Request, c 
 		desc = trimLen(carddata.Str(d, "bio"), 160)
 	}
 	robots := "noindex, nofollow"
-	if b, _ := d["seo_index"].(bool); b {
+	if b, _ := d["seo_index"].(bool); b && !embed {
 		robots = "index, follow"
 	}
-	cmw.ApplyEmbeddablePublicCardHeaders(w, s.cfg.FrameAncestorsEmbed)
+	if embed {
+		cmw.ApplyEmbeddablePublicCardHeaders(w, s.cfg.FrameAncestorsEmbed)
+	} else {
+		w.Header().Set("Content-Security-Policy", cmw.PublicCardCSP("'none'"))
+	}
 	s.serveIndex(w, r, http.StatusOK, pageMeta{
 		Lang:        langOf(r),
 		Title:       name + " · WebCard",
@@ -382,11 +391,7 @@ func (s *Server) handlePublicOGImage(w http.ResponseWriter, r *http.Request, c *
 // --- embed widget ---
 
 func (s *Server) handlePublicEmbed(w http.ResponseWriter, r *http.Request, c *models.ContactCard) {
-	cmw.ApplyEmbeddablePublicCardHeaders(w, s.cfg.FrameAncestorsEmbed)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	src := "/" + c.PublicID + "/?src=embed"
-	_, _ = fmt.Fprintf(w, `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><link rel="stylesheet" href="/embed.css"><title>WebCard</title></head><body class="embed-body"><iframe class="embed-frame" src="%s" title="WebCard"></iframe></body></html>`,
-		html.EscapeString(src))
+	s.renderCardPage(w, r, c, true)
 }
 
 // --- uploaded assets ---

@@ -8,11 +8,11 @@ import { useAsync } from '../lib/hooks'
 import type { PublicCard } from '../lib/types'
 import { NotFound } from '../site/NotFound'
 
-export function PublicCardPage() {
+export function PublicCardPage({ embed = false }: { embed?: boolean }) {
   const { publicId, slug } = useParams()
   const [params] = useSearchParams()
   const ref = slug ?? publicId ?? ''
-  const src = params.get('src') ?? ''
+  const src = params.get('src') ?? (embed ? 'embed' : '')
   const { data, error, loading } = useAsync(() => api.get<PublicCard>(`/public/cards/${encodeURIComponent(ref)}${qs({ src })}`), [ref])
 
   useEffect(() => {

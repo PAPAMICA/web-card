@@ -131,8 +131,10 @@ const router = createBrowserRouter(
       </Route>
       </Route>
       <Route path="/card/:slug" element={<PublicCardPage />} />
+      <Route path="/card/:slug/embed" element={<PublicCardPage embed />} />
       <Route path="/:publicId" element={<PublicCardPage />} />
       <Route path="/:publicId/index.html" element={<PublicCardPage />} />
+      <Route path="/:publicId/embed" element={<PublicCardPage embed />} />
       <Route element={<SiteLayout />}>
         <Route path="*" element={<NotFound />} />
       </Route>
