@@ -1,13 +1,13 @@
 import type { MouseEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { IconCopy, IconEdit, IconExternal, IconEye, IconPlus, IconQr } from '../../components/icons'
-import { useToast } from '../../components/ui'
-import { displayName, initials, str, THEMES } from '../../lib/card'
-import { copyText, useCssVars } from '../../lib/hooks'
-import type { Card } from '../../lib/types'
-import { cardStatus } from '../CardTile'
-import { coverLogo } from './logic'
+import { IconCopy, IconEdit, IconExternal, IconEye, IconPlus, IconQr } from '../components/icons'
+import { useToast } from '../components/ui'
+import { coverLogo } from '../lib/coverLogo'
+import { displayName, initials, str, THEMES } from '../lib/card'
+import { copyText, useCssVars } from '../lib/hooks'
+import type { Card } from '../lib/types'
+import { cardStatus } from './CardTile'
 
 function themeName(card: Card, t: (k: string) => string): string {
   if (card.design_name) return card.design_name
@@ -15,7 +15,7 @@ function themeName(card: Card, t: (k: string) => string): string {
   return (THEMES as readonly string[]).includes(th) ? t('themes.' + th + '.name') : th
 }
 
-export function CardPreview({ card }: { card: Card }) {
+export function CardPreview({ card, showSourceTags }: { card: Card; showSourceTags?: boolean }) {
   const { t } = useTranslation()
   const toast = useToast()
   const coverRef = useCssVars<HTMLDivElement>({ '--c1': card.color1, '--c2': card.color2 })
@@ -32,6 +32,16 @@ export function CardPreview({ card }: { card: Card }) {
     e.preventDefault()
     if (url && (await copyText(url))) toast(t('common.copied'))
   }
+
+  const sourceTags =
+    showSourceTags &&
+    (card.source === 'legacy_import' || card.source === 'csv_import' || card.profile === 'personal') && (
+      <div className="dash-cp-tags">
+        {card.source === 'legacy_import' && <span className="dash-cp-tag">{t('cards.legacy')}</span>}
+        {card.source === 'csv_import' && <span className="dash-cp-tag">{t('cards.csv')}</span>}
+        {card.profile === 'personal' && <span className="dash-cp-tag">{t('cards.personal')}</span>}
+      </div>
+    )
 
   return (
     <article className="dash-cp">
@@ -70,6 +80,7 @@ export function CardPreview({ card }: { card: Card }) {
               {themeName(card, t)}
             </span>
           </div>
+          {sourceTags}
         </div>
       </Link>
       <div className="dash-cp-actions">

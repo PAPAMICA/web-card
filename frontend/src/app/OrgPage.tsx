@@ -221,7 +221,7 @@ function MembersTab({ org, manage }: { org: Organization; manage: boolean }) {
   if (!res.data) return <ErrorBox error={res.error} onRetry={res.reload} />
   const invitations = (res.data.invitations ?? []).filter((i) => i.status !== 'accepted')
   return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 gap-6">
       <Panel
         title={t('org.members')}
         actions={
@@ -360,7 +360,7 @@ export function BrandEditor({ orgId }: { orgId: string }) {
   if (res.loading && !res.data) return <Loading />
   if (!res.data) return <ErrorBox error={res.error} onRetry={res.reload} />
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
+    <div className="grid min-w-0 gap-6 lg:grid-cols-2">
       <Panel title={t('brand.title')} description={t('brand.hint')}>
         <div className="grid gap-4">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -420,7 +420,7 @@ export function BrandEditor({ orgId }: { orgId: string }) {
           })}
         </div>
       </Panel>
-      <div className="grid content-start gap-6">
+      <div className="grid min-w-0 content-start gap-6">
         <Panel title={t('brand.locks')} description={t('brand.locksHint')}>
           <div className="divide-y divide-line">
             <Toggle label={t('brand.lockTheme')} checked={Boolean(b.lock_theme)} onChange={(v) => up({ lock_theme: v })} />
@@ -472,10 +472,10 @@ function WebhookTab({ orgId }: { orgId: string }) {
   if (res.loading && !res.data) return <Loading />
   if (!res.data) return <ErrorBox error={res.error} onRetry={res.reload} />
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
+    <div className="grid min-w-0 gap-6">
       <Panel title={t('webhook.title')} description={t('webhook.hint')}>
-        <div className="grid gap-4">
-          <Input label={t('webhook.url')} hint={t('webhook.urlHint')} type="url" placeholder="https://hooks.example.com/webcard" value={url} onChange={(e) => setUrl(e.target.value)} />
+        <div className="grid min-w-0 gap-4">
+          <Input className="w-full min-w-0" label={t('webhook.url')} hint={t('webhook.urlHint')} type="url" placeholder="https://hooks.example.com/webcard" value={url} onChange={(e) => setUrl(e.target.value)} />
           <div className="flex flex-wrap gap-2">
             <Button
               loading={busy === 'save'}
@@ -529,10 +529,10 @@ function WebhookTab({ orgId }: { orgId: string }) {
               </div>
             </Alert>
           )}
-          <div className="text-sm text-muted">
+          <div className="min-w-0 text-sm text-muted">
             <p className="font-medium text-ink">{t('webhook.verify')}</p>
             <p className="mt-1">{t('webhook.verifyText')}</p>
-            <pre className="mt-2 overflow-x-auto rounded-lg bg-slate-900 p-3 font-mono text-xs text-slate-100">{'X-WebCard-Timestamp: <unix seconds>\nX-WebCard-Signature: sha256=<hex(HMAC-SHA256(secret, timestamp + "." + body))>\nX-WebCard-Event: lead.created'}</pre>
+            <pre className="code-block">{'X-WebCard-Timestamp: <unix seconds>\nX-WebCard-Signature: sha256=<hex(HMAC-SHA256(secret, timestamp + "." + body))>\nX-WebCard-Event: lead.created'}</pre>
           </div>
         </div>
       </Panel>
