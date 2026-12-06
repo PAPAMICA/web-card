@@ -17,6 +17,13 @@ import (
 // Layouts lists the available designs, in the order shown to the user.
 var Layouts = []string{"corporate", "split", "modern", "executive", "compact", "centered"}
 
+// emailMaxWidth is the outer signature width (px) that stays readable on phone mail clients.
+const emailMaxWidth = 420
+
+// emailDefaultCardBG is applied when the user leaves background empty so Apple Mail
+// dark mode does not paint body text colour over a light signature card.
+const emailDefaultCardBG = "#ffffff"
+
 type alias struct {
 	layout, photoPos, logoPos string
 }
@@ -351,6 +358,29 @@ func cleanEntries(in []Entry, n int, ok func(string) bool) []Entry {
 
 func esc(s string) string { return html.EscapeString(s) }
 
+// emailStyleBlock is pasted with the signature fragment; it tames iOS data detectors and
+// Outlook dark-mode rewriting when clients keep a <style> tag on paste.
+func emailStyleBlock(cardBG, text string) string {
+	return `<style type="text/css">` +
+		`:root{color-scheme:light only;supported-color-schemes:light;}` +
+		`a[x-apple-data-detectors],a[x-apple-data-detectors-type="telephone"],a[x-apple-data-detectors-type="url"],a[x-apple-data-detectors-type="email"]{color:inherit!important;text-decoration:none!important;font-size:inherit!important;font-family:inherit!important;font-weight:inherit!important;line-height:inherit!important;}` +
+		fmt.Sprintf(`[data-ogsc] .wc-sig-t,[data-ogsc] .wc-sig-a{color:%s!important;-webkit-text-fill-color:%s!important;}`, text, text) +
+		fmt.Sprintf(`[data-ogsb] .wc-sig-bg,[data-ogsb] .wc-sig-bg td{background-color:%s!important;}`, cardBG) +
+		`</style>`
+}
+
+func (r renderer) textSpan(s, color string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	c := color
+	if c == "" {
+		c = r.text
+	}
+	return fmt.Sprintf(`<span class="wc-sig-t" style="color:%s;-webkit-text-fill-color:%s;">%s</span>`, c, c, esc(s))
+}
+
 func safeHref(raw string) string {
 	l := strings.ToLower(strings.TrimSpace(raw))
 	if strings.HasPrefix(l, "https://") || strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "mailto:") || strings.HasPrefix(l, "tel:") {
@@ -420,13 +450,16 @@ func (r renderer) on(f string) bool { return r.o.Show[f] }
 func (r renderer) link(href, label, color string, bold bool) string {
 	h := safeHref(href)
 	if h == "" {
-		return esc(label)
+		return r.textSpan(label, color)
 	}
 	w := ""
 	if bold {
 		w = "font-weight:bold;"
 	}
-	return fmt.Sprintf(`<a href="%s" target="_blank" style="color:%s;text-decoration:none;%s">%s</a>`, esc(h), color, w, esc(label))
+	return fmt.Sprintf(
+		`<a href="%s" target="_blank" x-apple-data-detectors="false" style="color:%s;text-decoration:none;%s"><span class="wc-sig-a" style="color:%s;-webkit-text-fill-color:%s;text-decoration:none;%s">%s</span></a>`,
+		esc(h), color, w, color, color, w, esc(label),
+	)
 }
 
 // img always writes width and height attributes (Outlook ignores CSS sizes)
@@ -556,21 +589,21 @@ func (r renderer) identity() string {
 	if o.Layout == "executive" {
 		nameSize += 2
 	}
-	b.WriteString(r.line(esc(r.name()), fmt.Sprintf("font-size:%dpx;line-height:%dpx;font-weight:bold;color:%s;letter-spacing:-0.01em;white-space:nowrap;", nameSize, nameSize+6, r.text)))
+	b.WriteString(r.line(r.textSpan(r.name(), r.text), fmt.Sprintf("font-size:%dpx;line-height:%dpx;font-weight:bold;color:%s;letter-spacing:-0.01em;white-space:nowrap;", nameSize, nameSize+6, r.text)))
 	job, company := r.job(), r.company()
 	if o.Layout == "executive" {
 		if t := strings.Join(nonEmpty(job, company), "  ·  "); t != "" {
-			b.WriteString(r.line(esc(strings.ToUpper(t)), fmt.Sprintf("padding-top:4px;font-size:%dpx;line-height:%dpx;letter-spacing:0.08em;color:%s;", o.TextSize-2, o.TextSize+4, r.muted)))
+			b.WriteString(r.line(r.textSpan(strings.ToUpper(t), r.muted), fmt.Sprintf("padding-top:4px;font-size:%dpx;line-height:%dpx;letter-spacing:0.08em;color:%s;white-space:nowrap;", o.TextSize-2, o.TextSize+4, r.muted)))
 		}
 		b.WriteString(fmt.Sprintf(`<tr><td style="padding:%dpx 0 0 0;%s">%s</td></tr>`, r.gap+2, r.alignCSS(),
 			fmt.Sprintf(`<table role="presentation" cellpadding="0" cellspacing="0" border="0"%s><tr><td width="32" height="2" bgcolor="%s" style="width:32px;height:2px;background-color:%s;font-size:0;line-height:0;">&nbsp;</td></tr></table>`, r.alignAttr(), o.Accent, o.Accent)))
 		return b.String()
 	}
 	if job != "" {
-		b.WriteString(r.line(esc(job), fmt.Sprintf("padding-top:2px;font-size:%dpx;line-height:%dpx;color:%s;white-space:nowrap;", o.TextSize, o.TextSize+6, r.muted)))
+		b.WriteString(r.line(r.textSpan(job, r.muted), fmt.Sprintf("padding-top:2px;font-size:%dpx;line-height:%dpx;color:%s;white-space:nowrap;", o.TextSize, o.TextSize+6, r.muted)))
 	}
 	if company != "" {
-		b.WriteString(r.line(esc(company), fmt.Sprintf("font-size:%dpx;line-height:%dpx;font-weight:bold;color:%s;white-space:nowrap;", o.TextSize, o.TextSize+6, o.Accent)))
+		b.WriteString(r.line(r.textSpan(company, o.Accent), fmt.Sprintf("font-size:%dpx;line-height:%dpx;font-weight:bold;color:%s;white-space:nowrap;", o.TextSize, o.TextSize+6, o.Accent)))
 	}
 	return b.String()
 }
@@ -608,7 +641,7 @@ func (r renderer) contacts() []contact {
 		}
 	}
 	if r.on("address") && r.o.Address != "" {
-		out = append(out, contact{"address", "", esc(r.o.Address)})
+		out = append(out, contact{"address", "", r.textSpan(r.o.Address, r.text)})
 	}
 	return out
 }
@@ -618,7 +651,7 @@ func (r renderer) icon(name string, size int) string {
 		return ""
 	}
 	src := r.a.IconBase + IconPath(r.o.IconStyle, name, r.o.Accent)
-	return fmt.Sprintf(`<img src="%s" alt="" width="%d" height="%d" border="0" style="display:block;border:0;width:%dpx;height:%dpx;">`, esc(src), size, size, size, size)
+	return fmt.Sprintf(`<img src="%s" alt="" width="%d" height="%d" border="0" style="display:inline-block;border:0;outline:none;width:%dpx;height:%dpx;vertical-align:middle;line-height:%dpx;">`, esc(src), size, size, size, size, size)
 }
 
 // contactCell renders one contact: icon (or label when icons are off) + value.
@@ -633,7 +666,7 @@ func (r renderer) contactCell(c contact) string {
 	}
 	label := ""
 	if c.label != "" && (o.IconStyle == "none" || r.on("labels")) {
-		label = fmt.Sprintf(`<span style="color:%s;">%s</span>&nbsp;&nbsp;`, r.muted, esc(c.label))
+		label = fmt.Sprintf(`<span class="wc-sig-t" style="color:%s;-webkit-text-fill-color:%s;">%s</span>&nbsp;&nbsp;`, r.muted, r.muted, esc(c.label))
 	}
 	fmt.Fprintf(&b, `<td valign="middle" style="font-size:%dpx;line-height:%dpx;color:%s;white-space:nowrap;">%s%s</td>`, ts, lh, r.text, label, c.html)
 	b.WriteString(`</tr></table>`)
@@ -677,7 +710,7 @@ func (r renderer) contactInline(per int) string {
 		for j := i; j < min(i+per, len(cs)); j++ {
 			sep := ""
 			if j > i {
-				sep = fmt.Sprintf(`<td style="padding:0 10px;font-size:%dpx;line-height:%dpx;color:%s;">|</td>`, r.o.TextSize, r.o.TextSize+6, r.o.DividerColor)
+				sep = fmt.Sprintf(`<td style="padding:0 10px;font-size:%dpx;line-height:%dpx;color:%s;-webkit-text-fill-color:%s;">|</td>`, r.o.TextSize, r.o.TextSize+6, r.o.DividerColor, r.o.DividerColor)
 			}
 			fmt.Fprintf(&b, `%s<td valign="middle" style="padding:0 0 4px 0;">%s</td>`, sep, r.contactCell(cs[j]))
 		}
@@ -696,9 +729,9 @@ func (r renderer) socials() string {
 		if r.o.IconStyle == "none" || r.a.IconBase == "" {
 			sep := ""
 			if i > 0 {
-				sep = fmt.Sprintf(`<td style="padding:0 8px;color:%s;font-size:%dpx;">·</td>`, r.o.DividerColor, r.o.TextSize)
+				sep = fmt.Sprintf(`<td style="padding:0 8px;color:%s;-webkit-text-fill-color:%s;font-size:%dpx;">·</td>`, r.o.DividerColor, r.o.DividerColor, r.o.TextSize)
 			}
-			fmt.Fprintf(&b, `%s<td style="font-size:%dpx;line-height:%dpx;">%s</td>`, sep, r.o.TextSize-1, r.o.TextSize+6, r.link(s.URL, s.Name, r.o.Accent, true))
+			fmt.Fprintf(&b, `%s<td style="font-size:%dpx;line-height:%dpx;color:%s;">%s</td>`, sep, r.o.TextSize-1, r.o.TextSize+6, r.o.Accent, r.link(s.URL, s.Name, r.o.Accent, true))
 			continue
 		}
 		z := r.o.SocialSize
@@ -728,8 +761,8 @@ func (r renderer) button(label, href string, primary bool) string {
 	if bg != "" {
 		bgAttr, bgCSS = fmt.Sprintf(` bgcolor="%s"`, bg), "background-color:"+bg+";"
 	}
-	return fmt.Sprintf(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center"%s style="%sborder:1px solid %s;border-radius:4px;padding:6px 14px;mso-padding-alt:6px 14px;"><a href="%s" target="_blank" style="color:%s;text-decoration:none;font-size:%dpx;line-height:16px;font-weight:bold;font-family:%s;display:inline-block;white-space:nowrap;">%s</a></td></tr></table>`,
-		bgAttr, bgCSS, border, esc(h), fg, r.o.TextSize-1, r.font, esc(label))
+	return fmt.Sprintf(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center"%s style="%sborder:1px solid %s;border-radius:4px;padding:6px 14px;mso-padding-alt:6px 14px;"><a href="%s" target="_blank" x-apple-data-detectors="false" style="color:%s;text-decoration:none;font-size:%dpx;line-height:16px;font-weight:bold;font-family:%s;display:inline-block;white-space:nowrap;"><span class="wc-sig-a" style="color:%s;-webkit-text-fill-color:%s;text-decoration:none;font-size:%dpx;line-height:16px;font-weight:bold;font-family:%s;white-space:nowrap;">%s</span></a></td></tr></table>`,
+		bgAttr, bgCSS, border, esc(h), fg, r.o.TextSize-1, r.font, fg, fg, r.o.TextSize-1, r.font, esc(label))
 }
 
 func (r renderer) actions() string {
@@ -763,7 +796,7 @@ func (r renderer) actions() string {
 		fmt.Fprintf(&b, `<td valign="middle" style="padding:0 8px 0 0;">%s</td>`, c)
 	}
 	if len(links) > 0 {
-		fmt.Fprintf(&b, `<td valign="middle" style="font-size:%dpx;line-height:16px;">%s</td>`, r.o.TextSize-2, strings.Join(links, fmt.Sprintf(` <span style="color:%s;">&nbsp;|&nbsp;</span> `, r.o.DividerColor)))
+		fmt.Fprintf(&b, `<td valign="middle" style="font-size:%dpx;line-height:16px;color:%s;">%s</td>`, r.o.TextSize-2, r.text, strings.Join(links, fmt.Sprintf(` <span class="wc-sig-t" style="color:%s;-webkit-text-fill-color:%s;">&nbsp;|&nbsp;</span> `, r.o.DividerColor, r.o.DividerColor)))
 	}
 	b.WriteString(`</tr></table>`)
 	return b.String()
@@ -786,9 +819,9 @@ func (r renderer) cta() string {
 	if r.o.CTAText == "" {
 		return ""
 	}
-	label := esc(r.o.CTAText) + "&nbsp;&rarr;"
+	label := r.textSpan(r.o.CTAText, r.o.Accent) + `<span class="wc-sig-t" style="color:` + r.o.Accent + `;-webkit-text-fill-color:` + r.o.Accent + `;">&nbsp;&rarr;</span>`
 	if r.o.CTAURL != "" {
-		label = fmt.Sprintf(`<a href="%s" target="_blank" style="color:%s;text-decoration:none;font-weight:bold;">%s</a>`, esc(r.o.CTAURL), r.o.Accent, label)
+		label = fmt.Sprintf(`<a href="%s" target="_blank" x-apple-data-detectors="false" style="color:%s;text-decoration:none;font-weight:bold;"><span class="wc-sig-a" style="color:%s;-webkit-text-fill-color:%s;text-decoration:none;font-weight:bold;">%s</span></a>`, esc(r.o.CTAURL), r.o.Accent, r.o.Accent, r.o.Accent, label)
 	}
 	return fmt.Sprintf(`<p style="margin:0;font-size:%dpx;line-height:%dpx;color:%s;%s">%s</p>`, r.o.TextSize, r.o.TextSize+6, r.o.Accent, r.alignCSS(), label)
 }
@@ -866,14 +899,15 @@ func (r renderer) content() string {
 		return fmt.Sprintf(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr><td valign="top" style="padding:0 %dpx 0 0;">%s</td><td valign="top" style="padding:0 0 0 %dpx;%s">%s</td></tr></table>`,
 			r.gap*3, left, r.gap*3, r.borderCSS("left"), right)
 	case "modern":
-		return r.block(rows(r.identity()), r.ruleP(0), cell(r.contactRows(2)), cell(r.socials()), cell(r.actions()))
+		return r.block(rows(r.identity()), r.ruleP(0), cell(r.contactRows(1)), cell(r.socials()), cell(r.actions()))
 	case "executive":
 		return r.block(rows(r.identity()), cell(r.contactRows(1)), cell(r.socials()), cell(r.actions()))
 	case "compact":
 		meta := strings.Join(nonEmpty(r.job(), r.company()), ", ")
-		head := fmt.Sprintf(`<span style="font-size:%dpx;font-weight:bold;color:%s;">%s</span>`, r.o.NameSize-2, r.text, esc(r.name()))
+		head := fmt.Sprintf(`<span class="wc-sig-t" style="font-size:%dpx;font-weight:bold;color:%s;-webkit-text-fill-color:%s;">%s</span>`, r.o.NameSize-2, r.text, r.text, esc(r.name()))
 		if meta != "" {
-			head += fmt.Sprintf(`<span style="color:%s;">&nbsp;&nbsp;|&nbsp;&nbsp;</span><span style="color:%s;">%s</span>`, r.o.DividerColor, r.muted, esc(meta))
+			head += fmt.Sprintf(`<span class="wc-sig-t" style="color:%s;-webkit-text-fill-color:%s;">&nbsp;&nbsp;|&nbsp;&nbsp;</span>`, r.o.DividerColor, r.o.DividerColor)
+			head += r.textSpan(meta, r.muted)
 		}
 		return r.block(rows(r.line(head, fmt.Sprintf("font-size:%dpx;line-height:%dpx;", r.o.TextSize, r.o.NameSize+4))), cell(r.contactInline(3)), cell(r.socials()), cell(r.actions()))
 	case "centered":
@@ -977,19 +1011,21 @@ func Render(d carddata.Data, a Assets, o Options) string {
 		}
 	}
 
+	cardBG := o.Background
+	if cardBG == "" {
+		cardBG = emailDefaultCardBG
+	}
 	var b strings.Builder
-	bgAttr, bgCSS := "", ""
+	b.WriteString(emailStyleBlock(cardBG, r.text))
+	bgAttr := fmt.Sprintf(` bgcolor="%s"`, cardBG)
+	bgCSS := "background-color:" + cardBG + ";"
 	if o.Background != "" {
-		bgAttr = fmt.Sprintf(` bgcolor="%s"`, o.Background)
-		bgCSS = fmt.Sprintf("background-color:%s;border-collapse:separate;border-radius:8px;", o.Background)
+		bgCSS += "border-collapse:separate;border-radius:8px;"
 	}
-	fmt.Fprintf(&b, `<table role="presentation" cellpadding="0" cellspacing="0" border="0"%s style="border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;font-family:%s;font-size:%dpx;line-height:%dpx;color:%s;%s">`,
-		bgAttr, r.font, o.TextSize, o.TextSize+6, r.text, bgCSS)
-	outerPad := ""
-	if o.Background != "" {
-		outerPad = fmt.Sprintf("padding:%dpx %dpx;", pad+4, pad+8)
-	}
-	fmt.Fprintf(&b, `<tr><td style="%s">`, outerPad)
+	fmt.Fprintf(&b, `<table role="presentation" class="wc-sig-bg" cellpadding="0" cellspacing="0" border="0" width="%d"%s style="border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;max-width:%dpx;width:100%%;font-family:%s;font-size:%dpx;line-height:%dpx;color:%s;%s">`,
+		emailMaxWidth, bgAttr, emailMaxWidth, r.font, o.TextSize, o.TextSize+6, r.text, bgCSS)
+	outerPad := fmt.Sprintf("padding:%dpx %dpx;", pad+4, pad+8)
+	fmt.Fprintf(&b, `<tr><td bgcolor="%s" style="%sbackground-color:%s;color:%s;">`, cardBG, outerPad, cardBG, r.text)
 
 	var rows []string
 	if o.Layout == "centered" {
@@ -1045,7 +1081,7 @@ func Document(fragment string, dark bool) string {
 	if dark {
 		bg = "#1f1f1f"
 	}
-	return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>Signature</title></head><body style="margin:0;padding:20px;background-color:` + bg + `;">` + fragment + `</body></html>`
+	return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><title>Signature</title></head><body style="margin:0;padding:20px;background-color:` + bg + `;color-scheme:light only;">` + fragment + `</body></html>`
 }
 
 // CopyPage is a public, selectable HTML page opened on a phone to copy the signature
@@ -1055,6 +1091,6 @@ func CopyPage(fragment, instructions string) string {
 	if inst != "" {
 		inst = `<p style="margin:0 0 16px;font-family:system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.45;color:#334155;max-width:640px;">` + esc(inst) + `</p>`
 	}
-	return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Signature</title></head><body style="margin:0;padding:16px;background:#f8fafc;-webkit-user-select:text;user-select:text;">` + inst +
-		`<div id="signature" style="display:inline-block;max-width:100%;">` + fragment + `</div></body></html>`
+	return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><title>Signature</title></head><body style="margin:0;padding:16px;background:#f8fafc;color-scheme:light only;-webkit-user-select:text;user-select:text;">` + inst +
+		`<div id="signature" style="display:inline-block;max-width:420px;width:100%;">` + fragment + `</div></body></html>`
 }

@@ -101,9 +101,12 @@ func validIcon(name string) bool {
 
 var iconFile = regexp.MustCompile(`^(outline|filled)-([a-z-]+)-([0-9a-f]{6})\.png$`)
 
+// IconCacheVersion is appended as ?v= on icon URLs so mail clients pick up glyph updates.
+const IconCacheVersion = "2"
+
 // IconPath is the URL path of an icon (served by the HTTP layer under /sig-icons/).
 func IconPath(style, name, hex string) string {
-	return fmt.Sprintf("/sig-icons/%s-%s-%s.png", style, name, strings.ToLower(strings.TrimPrefix(hex, "#")))
+	return fmt.Sprintf("/sig-icons/%s-%s-%s.png?v=%s", style, name, strings.ToLower(strings.TrimPrefix(hex, "#")), IconCacheVersion)
 }
 
 // ParseIconFile validates an icon file name and returns its parts.
