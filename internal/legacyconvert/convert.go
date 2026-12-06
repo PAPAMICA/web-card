@@ -153,6 +153,7 @@ func BuildV2Data(legacy *models.ContactCard, origVCard []byte, publicURLID strin
 
 	delete(d, "color1")
 	delete(d, "color2")
+	carddata.NormalizeStyleExtras(d)
 
 	out, err := json.Marshal(d)
 	if err != nil {

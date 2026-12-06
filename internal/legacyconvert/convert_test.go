@@ -38,6 +38,23 @@ func TestBuildV2DataMapsCoreFields(t *testing.T) {
 	}
 }
 
+func TestBuildV2DataNormalizesWelcomeExtraColors(t *testing.T) {
+	raw := []byte(`{"firstname":"A","lastname":"B",
+		"welcome_extra":{"zoom":60,"background":"rgb(255, 0, 128)"},
+		"avatar_extra":{"zoom":90,"background":"#abc"}}`)
+	legacy := &models.ContactCard{PublicID: "pid-rgb", Theme: "legacy", Data: raw}
+	data, _, err := BuildV2Data(legacy, nil, "pid-rgb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := carddata.Parse(data)
+	w := d["welcome_extra"].(map[string]interface{})
+	a := d["avatar_extra"].(map[string]interface{})
+	if w["background"] != "#ff0080" || a["background"] != "#aabbcc" {
+		t.Fatalf("welcome=%v avatar=%v", w["background"], a["background"])
+	}
+}
+
 func TestPreviewJSONEncodesEmptyListFields(t *testing.T) {
 	raw := []byte(`{"firstname":"A","lastname":"B"}`)
 	legacy := &models.ContactCard{PublicID: "pid-2", Theme: "legacy", Data: raw}

@@ -202,20 +202,11 @@ func Sanitize(stored Data, in Data) (Data, error) {
 			if !isMap {
 				return nil, fmt.Errorf("%s: objet attendu", k)
 			}
-			clean := map[string]interface{}{}
-			if bg, ok := m["background"].(string); ok && bg != "" {
-				if !ValidHexColor(bg) {
-					return nil, fmt.Errorf("%s.background invalide", k)
-				}
-				clean["background"] = bg
+			defBg, defZoom := defaultWelcomeExtraBg, defaultWelcomeExtraZoom
+			if k == "avatar_extra" {
+				defBg, defZoom = defaultAvatarExtraBg, defaultAvatarExtraZoom
 			}
-			if z, ok := m["zoom"].(float64); ok {
-				if z < 10 || z > 200 {
-					return nil, fmt.Errorf("%s.zoom invalide", k)
-				}
-				clean["zoom"] = z
-			}
-			out[k] = clean
+			out[k] = sanitizeStyleExtra(m, defBg, defZoom)
 		}
 	}
 	SyncFlat(out)
