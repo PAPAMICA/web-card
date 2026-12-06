@@ -78,9 +78,10 @@ export function buildSignatureHtml(card: CardLike, options: {
   }
 
   if (options.template === 'stacked') {
-    const banner = options.bannerUrl
-      ? `<tr><td><img src="${options.bannerUrl}" alt="" width="520" style="max-width:100%;display:block;border:0;" /></td></tr>`
-      : ''
+    const banner =
+      options.bannerUrl && allowedHref(options.bannerUrl)
+        ? `<tr><td><img src="${escapeHtml(options.bannerUrl)}" alt="" width="520" style="max-width:100%;display:block;border:0;" /></td></tr>`
+        : ''
     return `<table cellpadding="0" cellspacing="0" border="0" style="font-family:Arial,sans-serif;font-size:13px;color:#333;">
       ${banner}
       <tr><td style="padding-top:10px;font-size:17px;font-weight:bold;color:${color};">${name}</td></tr>

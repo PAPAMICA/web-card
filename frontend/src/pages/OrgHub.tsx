@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
-import { client, type Organization, type User } from '../api/client'
+import {
+  client,
+  emptyOrgWebhookForm,
+  orgWebhookToForm,
+  type Organization,
+  type OrgWebhookForm,
+  type User,
+} from '../api/client'
 
 export function OrgHub() {
   const [user, setUser] = useState<User | null>(null)
@@ -11,7 +18,7 @@ export function OrgHub() {
   const [directoryQ, setDirectoryQ] = useState('')
   const [directory, setDirectory] = useState<unknown[]>([])
   const [brand, setBrand] = useState<Record<string, string>>({})
-  const [webhook, setWebhook] = useState({ url: '', secret: '', secretConfigured: false })
+  const [webhook, setWebhook] = useState<OrgWebhookForm>(emptyOrgWebhookForm())
 
   useEffect(() => {
     void (async () => {
@@ -34,9 +41,9 @@ export function OrgHub() {
       setContacts(await client.orgContacts(orgId))
       setBrand((await client.orgBrand(orgId)) as Record<string, string>)
       try {
-        setWebhook(await client.orgWebhook(orgId))
+        setWebhook(orgWebhookToForm(await client.orgWebhook(orgId)))
       } catch {
-        setWebhook({ url: '', secret: '' })
+        setWebhook(emptyOrgWebhookForm())
       }
     })()
   }, [orgId])
@@ -148,7 +155,12 @@ export function OrgHub() {
       <form className="space-y-2 rounded border p-4" onSubmit={saveWebhook}>
         <h2 className="text-lg font-semibold">Webhook (HMAC)</h2>
         <input className="w-full rounded border px-2 py-1 text-sm" placeholder="URL" value={webhook.url} onChange={(e) => setWebhook({ ...webhook, url: e.target.value })} />
-        <input className="w-full rounded border px-2 py-1 text-sm" placeholder="Secret" value={webhook.secret} onChange={(e) => setWebhook({ ...webhook, secret: e.target.value })} />
+        <input
+          className="w-full rounded border px-2 py-1 text-sm"
+          placeholder={webhook.secretConfigured ? 'Nouveau secret (obligatoire à chaque enregistrement)' : 'Secret'}
+          value={webhook.secret}
+          onChange={(e) => setWebhook({ ...webhook, secret: e.target.value })}
+        />
         <button type="submit" className="rounded bg-sky-600 px-4 py-2 text-sm text-white">Enregistrer</button>
       </form>
 

@@ -93,6 +93,8 @@ cd frontend && npm test -- --run
 ```bash
 cp .env.example .env
 # Renseigner POSTGRES_PASSWORD et SESSION_SECRET (openssl rand -hex 32)
+mkdir -p deploy/legacy-static
+# Y placer proxy.pac et sign.html (voir legacy-static/README.md) avant le premier up
 docker compose --env-file .env up --build
 ```
 

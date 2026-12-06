@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/mail"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -556,6 +557,12 @@ func (s *Server) handleCreateBanner(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
+	if body.ImagePath != "" {
+		if err := validateBannerImagePath(body.ImagePath); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+	}
 	id, err := s.store.CreateBannerCampaign(r.Context(), orgID, body.Name, body.LinkURL, body.ImagePath, body.StartsAt, body.EndsAt)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "création"})
@@ -677,8 +684,20 @@ func csvSafe(s string) string {
 }
 
 func validateLeadPayload(payload map[string]interface{}) error {
+	em, ok := payload["email"].(string)
+	if !ok || strings.TrimSpace(em) == "" {
+		return fmt.Errorf("email requis")
+	}
+	if _, err := mail.ParseAddress(strings.TrimSpace(em)); err != nil {
+		return fmt.Errorf("email invalide")
+	}
 	total := 0
 	for _, v := range payload {
+		switch v.(type) {
+		case string, float64, bool, nil:
+		default:
+			return fmt.Errorf("valeur non scalaire")
+		}
 		s := fmt.Sprint(v)
 		n := len(s)
 		if n > maxLeadValueBytes {
@@ -690,6 +709,20 @@ func validateLeadPayload(payload map[string]interface{}) error {
 		return fmt.Errorf("payload lead trop volumineux")
 	}
 	return nil
+}
+
+func validateBannerImagePath(raw string) error {
+	p := strings.TrimSpace(raw)
+	if p == "" {
+		return nil
+	}
+	if strings.HasPrefix(p, "https://") {
+		return validateHTTPSURL(p)
+	}
+	if strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "//") {
+		return nil
+	}
+	return fmt.Errorf("image_path invalide")
 }
 
 func validateHTTPSURL(raw string) error {

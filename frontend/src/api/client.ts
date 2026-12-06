@@ -6,6 +6,28 @@ export type User = {
 }
 
 export type Organization = { id: string; name: string; plan_id: string }
+
+export type OrgWebhookConfig = { url: string; secret_configured: boolean }
+
+export type OrgWebhookForm = {
+  url: string
+  secret: string
+  secretConfigured: boolean
+}
+
+export function orgWebhookToForm(w: OrgWebhookConfig): OrgWebhookForm {
+  return {
+    url: w.url ?? '',
+    secret: '',
+    secretConfigured: Boolean(w.secret_configured),
+  }
+}
+
+export const emptyOrgWebhookForm = (): OrgWebhookForm => ({
+  url: '',
+  secret: '',
+  secretConfigured: false,
+})
 export type ContactCard = {
   id: string
   organization_id: string
@@ -78,8 +100,7 @@ export const client = {
   orgBrand: (orgId: string) => api<Record<string, string>>(`/api/orgs/${orgId}/brand`),
   setOrgBrand: (orgId: string, body: Record<string, string>) =>
     api<unknown>(`/api/orgs/${orgId}/brand`, { method: 'PUT', body: JSON.stringify(body) }),
-  orgWebhook: (orgId: string) =>
-    api<{ url: string; secret_configured: boolean }>(`/api/orgs/${orgId}/webhook`),
+  orgWebhook: (orgId: string) => api<OrgWebhookConfig>(`/api/orgs/${orgId}/webhook`),
   setOrgWebhook: (orgId: string, url: string, secret: string) =>
     api<{ status: string }>(`/api/orgs/${orgId}/webhook`, { method: 'PUT', body: JSON.stringify({ url, secret }) }),
   directory: (orgId: string, q: string) =>

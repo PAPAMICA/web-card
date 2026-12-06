@@ -10,7 +10,7 @@ func publicCardPolicy(frameAncestors string) string {
 		frameAncestors = "*"
 	}
 	return fmt.Sprintf(
-		"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; frame-ancestors %s; base-uri 'self'; form-action 'self'",
+		"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-src 'self' blob: https://www.youtube.com https://www.youtube-nocookie.com; frame-ancestors %s; base-uri 'self'; form-action 'self'",
 		frameAncestors,
 	)
 }
