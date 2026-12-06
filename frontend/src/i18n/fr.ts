@@ -412,7 +412,7 @@ const frBase = {
     checklist: {
       title: 'Bien démarrer',
       desc: 'Complétez « {{card}} » pour une carte vraiment professionnelle.',
-      progress: '{{done}} sur {{total}}',
+      progress: '{{done}}/{{total}}',
       progressAria: 'Progression : {{done}} étapes terminées sur {{total}}',
       done: 'Terminé',
       items: {

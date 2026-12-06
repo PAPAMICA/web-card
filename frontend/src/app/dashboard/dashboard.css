@@ -4,9 +4,9 @@
  */
 
 .dash {
-  --dash-surface: var(--color-surface, #fff);
-  --dash-surface-muted: var(--color-surface-muted, #f8fafc);
-  --dash-surface-subtle: var(--color-surface-subtle, #f1f5f9);
+  --dash-surface: var(--color-surface);
+  --dash-surface-muted: var(--color-surface-muted);
+  --dash-surface-subtle: var(--color-surface-subtle);
   --dash-radius: 0.875rem;
   --dash-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 1px 3px rgb(0 0 0 / 0.03);
   --dash-shadow-hover: 0 8px 24px -12px rgb(0 0 0 / 0.28);
@@ -90,8 +90,8 @@
   width: 1.75rem;
   height: 1.75rem;
   border-radius: 0.5rem;
-  background: var(--color-btn-subtle-bg, var(--color-brand-50));
-  color: var(--color-btn-subtle-fg, var(--color-brand-700));
+  background: var(--color-btn-subtle-bg);
+  color: var(--color-btn-subtle-fg);
 }
 .dash-kpi-label {
   min-width: 0;
@@ -144,7 +144,7 @@
   flex: 1;
   height: 0.375rem;
   border-radius: 9999px;
-  background: var(--color-meter-bg, var(--dash-surface-subtle));
+  background: var(--color-meter-bg);
 }
 .dash-kpi-bar-live {
   background: color-mix(in srgb, var(--dash-success) 75%, var(--dash-surface));
@@ -170,8 +170,8 @@
   color: var(--dash-danger-fg);
 }
 .dash-trend-flat {
-  background: var(--color-badge-neutral-bg, var(--dash-surface-subtle));
-  color: var(--color-badge-neutral-fg, var(--color-muted));
+  background: var(--color-badge-neutral-bg);
+  color: var(--color-badge-neutral-fg);
 }
 
 .dash-spark {
@@ -283,8 +283,8 @@
 }
 .dash-count {
   border-radius: 9999px;
-  background: var(--color-badge-neutral-bg, var(--dash-surface-subtle));
-  color: var(--color-badge-neutral-fg, var(--color-muted));
+  background: var(--color-badge-neutral-bg);
+  color: var(--color-badge-neutral-fg);
   padding: 0 0.45rem;
   font-size: 0.72rem;
   font-weight: 600;
@@ -334,8 +334,8 @@
   width: 2.25rem;
   height: 2.25rem;
   border-radius: 0.625rem;
-  background: var(--color-btn-subtle-bg, var(--color-brand-50));
-  color: var(--color-btn-subtle-fg, var(--color-brand-700));
+  background: var(--color-btn-subtle-bg);
+  color: var(--color-btn-subtle-fg);
 }
 .dash-empty-title {
   font-size: 0.875rem;
@@ -472,8 +472,8 @@
   overflow: hidden;
   border-radius: 9999px;
   border: 3px solid var(--dash-surface);
-  background: var(--color-avatar-chip-bg, var(--color-brand-100));
-  color: var(--color-avatar-chip-fg, var(--color-brand-700));
+  background: linear-gradient(var(--color-avatar-chip-bg), var(--color-avatar-chip-bg)), var(--dash-surface);
+  color: var(--color-avatar-chip-fg);
   font-size: 1rem;
   font-weight: 700;
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.12);
@@ -623,8 +623,8 @@
   height: 2.75rem;
   margin-bottom: 0.25rem;
   border-radius: 9999px;
-  background: var(--color-btn-subtle-bg, var(--color-brand-50));
-  color: var(--color-btn-subtle-fg, var(--color-brand-700));
+  background: var(--color-btn-subtle-bg);
+  color: var(--color-btn-subtle-fg);
 }
 .dash-cp-new-title {
   font-size: 0.875rem;
@@ -666,8 +666,8 @@
   width: 2.375rem;
   height: 2.375rem;
   border-radius: 0.625rem;
-  background: var(--color-btn-subtle-bg, var(--color-brand-50));
-  color: var(--color-btn-subtle-fg, var(--color-brand-700));
+  background: var(--color-btn-subtle-bg);
+  color: var(--color-btn-subtle-fg);
 }
 .dash-tool-title {
   display: block;
@@ -730,7 +730,7 @@
   stroke-width: 3;
 }
 .dash-gs-ring-track {
-  stroke: var(--color-meter-bg, var(--dash-surface-subtle));
+  stroke: var(--color-meter-bg);
 }
 .dash-gs-ring-value {
   stroke: var(--color-brand-500);
@@ -808,8 +808,8 @@
   width: 2rem;
   height: 2rem;
   border-radius: 9999px;
-  background: var(--color-avatar-chip-bg, var(--color-brand-100));
-  color: var(--color-avatar-chip-fg, var(--color-brand-700));
+  background: var(--color-avatar-chip-bg);
+  color: var(--color-avatar-chip-fg);
   font-size: 0.72rem;
   font-weight: 700;
 }

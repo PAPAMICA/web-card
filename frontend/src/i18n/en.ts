@@ -413,7 +413,7 @@ const enBase = {
     checklist: {
       title: 'Getting started',
       desc: 'Complete “{{card}}” for a truly professional card.',
-      progress: '{{done}} of {{total}}',
+      progress: '{{done}}/{{total}}',
       progressAria: 'Progress: {{done}} of {{total}} steps done',
       done: 'Done',
       items: {
