@@ -104,6 +104,7 @@ func (s *Server) Router() http.Handler {
 		}
 	}
 	r.Get("/brand/{orgID}/{file}", s.handleBrandAsset)
+	r.Get("/sig-icons/{file}", s.handleSignatureIcon)
 
 	r.Route("/api", func(api chi.Router) {
 		api.Use(cmw.LimitBody(s.cfg.APIMaxBodyBytes))

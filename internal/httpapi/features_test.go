@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"image"
 	"image/color"
@@ -105,6 +106,14 @@ func TestSignaturePreviewImagesLoad(t *testing.T) {
 	if !strings.Contains(dark.Body.String(), "/assets/logo_dark.") {
 		t.Fatalf("dark background must use the dark logo: %s", truncate(dark.Body.String()))
 	}
+	cfg := base64.RawURLEncoding.EncodeToString([]byte(`{"layout":"executive","photo_pos":"none","accent":"#7c2d12","phones":[{"kind":"office","value":"+33 4 50 00 00 00"}]}`))
+	rich := e.do("GET", base+"/signature?format=fragment&cfg="+cfg, nil, as)
+	expect(t, rich, 200, "configured fragment")
+	if body := rich.Body.String(); !strings.Contains(body, "#7c2d12") || !strings.Contains(body, "+33 4 50 00 00 00") || strings.Contains(body, "/assets/avatar") {
+		t.Fatalf("configuration not applied: %s", truncate(body))
+	}
+	expect(t, e.do("GET", base+"/signature?cfg=@@@", nil, as), 400, "bad configuration")
+	expect(t, e.do("GET", "/sig-icons/outline-nope-000000.png", nil), 404, "unknown icon")
 }
 
 func TestDarkLogoAssetsAndLegacyVCard(t *testing.T) {
@@ -142,17 +151,24 @@ func TestVirtualBackgroundSaved(t *testing.T) {
 	p := "/api/cards/" + card.ID.String() + "/virtual-background"
 	expect(t, e.do("PUT", p, map[string]interface{}{"template": "nope"}, as), 400, "unknown template")
 	expect(t, e.do("PUT", p, map[string]interface{}{"template": "block", "color1": "red"}, as), 400, "bad colour")
-	opts := map[string]interface{}{"template": "qrcorner", "tone": "dark", "color1": "#112233", "side": "right", "qr": true, "logoSize": 150, "preset": "uhd", "format": "jpg", "evil": "<script>"}
+	expect(t, e.do("PUT", p, map[string]interface{}{"template": "studio", "tagline": strings.Repeat("x", 61)}, as), 400, "long tagline")
+	opts := map[string]interface{}{"template": "nameplate", "tone": "dark", "color1": "#112233", "side": "right", "qr": true, "qrPos": "corner", "plate": "logo", "tagline": "Expert cloud", "showPhone": true, "logoSize": 150, "preset": "uhd", "format": "jpg", "evil": "<script>"}
 	expect(t, e.do("PUT", p, opts, as), 200, "save")
 	var view struct {
 		VbgOptions map[string]interface{} `json:"vbg_options"`
 	}
 	decode(t, e.do("GET", "/api/cards/"+card.ID.String(), nil, as), &view)
-	if view.VbgOptions["template"] != "qrcorner" || view.VbgOptions["preset"] != "uhd" || view.VbgOptions["logoSize"] != float64(150) {
+	if view.VbgOptions["template"] != "nameplate" || view.VbgOptions["preset"] != "uhd" || view.VbgOptions["logoSize"] != float64(150) || view.VbgOptions["qrPos"] != "corner" || view.VbgOptions["tagline"] != "Expert cloud" {
 		t.Fatalf("saved options not reloaded: %v", view.VbgOptions)
 	}
 	if _, ok := view.VbgOptions["evil"]; ok {
 		t.Fatal("unknown keys must be dropped")
+	}
+	// Retired template ids are mapped to the closest current design.
+	expect(t, e.do("PUT", p, map[string]interface{}{"template": "qrcorner", "showContact": true}, as), 200, "legacy template")
+	decode(t, e.do("GET", "/api/cards/"+card.ID.String(), nil, as), &view)
+	if view.VbgOptions["template"] != "frame" || view.VbgOptions["showEmail"] != true {
+		t.Fatalf("legacy template not mapped: %v", view.VbgOptions)
 	}
 	_, _, other := e.ownedCard("other@example.com", `{}`)
 	expect(t, e.do("PUT", p, opts, other), 404, "other user")

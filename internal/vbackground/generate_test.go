@@ -7,8 +7,8 @@ import (
 )
 
 func TestGeneratePNG(t *testing.T) {
-	for _, s := range Styles {
-		b, err := GeneratePNG(Options{Style: s, Width: 640, Height: 360, Name: "Ada Lovelace", Job: "CTO", Company: "ACME", CardURL: "https://x.example/abc", WithQR: true})
+	for _, s := range append(Styles, "light", "dark", "gradient", "unknown") {
+		b, err := GeneratePNG(Options{Style: s, Dark: s == "dark", Position: map[bool]string{true: "right"}[s == "brand"], Width: 640, Height: 360, Name: "Ada Lovelace", Job: "CTO", Company: "ACME", CardURL: "https://x.example/abc", WithQR: true})
 		if err != nil {
 			t.Fatal(err)
 		}
