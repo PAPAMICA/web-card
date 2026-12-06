@@ -176,13 +176,6 @@ func (s *Server) signatureFor(r *http.Request, c *models.ContactCard) (string, e
 	}
 	brand := s.brandOf(r, c.OrganizationID)
 	d := carddata.Normalize(carddata.Parse(c.Data), s.readOriginal(c))
-	a := s.assetsOf(c, d, brand)
-	abs := func(u string) string {
-		if u == "" || strings.HasPrefix(u, "http") {
-			return u
-		}
-		return s.cfg.PublicBaseURL + u
-	}
 	if o.Accent == "" {
 		o.Accent = c.Color1
 	}
@@ -190,32 +183,7 @@ func (s *Server) signatureFor(r *http.Request, c *models.ContactCard) (string, e
 		v := brand.LegalFooter
 		o.Disclaimer = &v
 	}
-	lightFile, darkFile := s.logoFiles(c, brand)
-	img := func(u, path string) signature.Image {
-		w, h := imageSize(path)
-		return signature.Image{URL: abs(u), W: w, H: h}
-	}
-	banner := ""
-	if c.BannerPath != nil {
-		banner = *c.BannerPath
-	}
-	pub := s.cfg.PublicBaseURL + "/" + c.PublicID
-	assets := signature.Assets{
-		CardURL:  s.cardPublicURL(c) + "?src=email",
-		Photo:    signature.Image{URL: abs(a.Avatar)},
-		Logo:     img(a.Logo, lightFile),
-		LogoDark: img(a.LogoDark, darkFile),
-		Banner:   img(a.Banner, banner),
-		QRURL:    pub + "/qr.png?size=240&v=" + strconv.FormatInt(c.UpdatedAt.Unix(), 10),
-		VCardURL: pub + "/vcard.vcf",
-		IconBase: s.cfg.PublicBaseURL,
-	}
-	if s.cfg.AppleWalletEnabled() {
-		assets.AppleURL = pub + "/wallet.pkpass"
-	}
-	if s.cfg.GoogleWalletEnabled() {
-		assets.GoogleURL = pub + "/wallet/google"
-	}
+	assets := s.signatureAssets(c, d, brand)
 	return signature.Render(d, assets, o), nil
 }
 
@@ -447,7 +415,7 @@ func validVbgOptions(in map[string]interface{}) (map[string]interface{}, error) 
 				return nil, validationError("couleur de fond invalide")
 			}
 			out[k] = strings.ToLower(s)
-		case "gradient", "showName", "showJob", "showCompany", "showPhone", "showEmail", "showWebsite", "qr", "qrLabel", "mirror":
+		case "gradient", "showName", "showJob", "showCompany", "showPhone", "showEmail", "showWebsite", "qr", "qrLabel", "mirror", "swap_photo_logo":
 			b, ok := v.(bool)
 			if !ok {
 				return nil, validationError("option de fond invalide : " + k)

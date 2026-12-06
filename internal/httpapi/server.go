@@ -136,6 +136,13 @@ func (s *Server) Router() http.Handler {
 	r.Get("/card/{slug}/embed", s.withSlug(s.handlePublicEmbed))
 	r.Get("/card/{slug}/qr.png", s.withSlug(s.handlePublicQR))
 	r.Get("/card/{slug}/qr.svg", s.withSlug(s.handlePublicQRSVG))
+	r.Get("/card/{slug}/signature", s.withSlug(s.handlePublicSignaturePage))
+	for _, name := range []string{"avatar.png", "logo.png", "logo-dark.png", "banner.png"} {
+		file := name
+		r.Get("/card/{slug}/"+file, s.withSlug(func(w http.ResponseWriter, r *http.Request, c *models.ContactCard) {
+			s.handlePublicSigRaster(w, r, c)
+		}))
+	}
 
 	// Public cards by public ID (UUID, the two legacy 37-char IDs, "template").
 	// chi always prefers the static routes above, and withPublicID rejects
@@ -153,7 +160,14 @@ func (s *Server) Router() http.Handler {
 	r.Get(p+"/qr.svg", s.withPublicID(s.handlePublicQRSVG))
 	r.Get(p+"/og.png", s.withPublicID(s.handlePublicOGImage))
 	r.Get(p+"/embed", s.withPublicID(s.handlePublicEmbed))
+	r.Get(p+"/signature", s.withPublicID(s.handlePublicSignaturePage))
 	r.Get(p+"/assets/{file}", s.withPublicID(s.handlePublicAsset))
+	for _, name := range []string{"avatar.png", "logo.png", "logo-dark.png", "banner.png"} {
+		file := name
+		r.Get(p+"/"+file, s.withPublicID(func(w http.ResponseWriter, r *http.Request, c *models.ContactCard) {
+			s.handlePublicSigRaster(w, r, c)
+		}))
+	}
 	r.Get(p+"/img/*", s.withPublicID(s.handleLegacyImage))
 
 	r.NotFound(s.handleNotFound)

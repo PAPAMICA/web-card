@@ -73,6 +73,7 @@ export type VbgOptions = {
   qrLabel: boolean
   logoPos: LogoPos
   logoSize: number
+  swap_photo_logo: boolean
 }
 
 export type VbgContent = {
@@ -374,8 +375,21 @@ export function renderVbg(canvas: HTMLCanvasElement, W: number, H: number, o: Vb
   const qrInline = qrImg && o.qrPos === 'text'
   const qrSize = (qrCorner ? 200 : 152) * s
 
-  const plateImg = o.plate === 'photo' ? images.photo : o.plate === 'logo' ? chooseLogo(images, zone.plate?.bg ?? zone.bg) : null
-  const plateSize = (o.plate === 'photo' ? 120 : 64) * s
+  const hasPhoto = !!images.photo?.naturalWidth
+  const logoForPlate = chooseLogo(images, zone.plate?.bg ?? zone.bg)
+  const hasLogo = !!logoForPlate?.naturalWidth
+  let plate: Plate = o.plate
+  let cornerPhoto = false
+  if (o.swap_photo_logo && hasPhoto && hasLogo && o.logoPos !== 'none') {
+    if (plate === 'photo') {
+      plate = 'logo'
+      cornerPhoto = true
+    } else if (plate === 'logo') {
+      plate = 'photo'
+    }
+  }
+  const plateImg = plate === 'photo' ? images.photo : plate === 'logo' ? logoForPlate : null
+  const plateSize = (plate === 'photo' ? 120 : 64) * s
   const lines = contentLines(o, c)
 
   let textH = 0
@@ -440,7 +454,7 @@ export function renderVbg(canvas: HTMLCanvasElement, W: number, H: number, o: Vb
 
   let y = bottom - blockH
   if (plateH) {
-    drawPlate(ctx, plateImg!, o, left ? x0 : x1, y, plateSize, s, zone)
+    drawPlate(ctx, plateImg!, { ...o, plate }, left ? x0 : x1, y, plateSize, s, zone)
     y += plateH
   }
   if (ruleH) {
@@ -481,7 +495,20 @@ export function renderVbg(canvas: HTMLCanvasElement, W: number, H: number, o: Vb
 
   const logo = chooseLogo(images, logoBackground(o, logoPos))
   // A logo already placed next to the name is not repeated in a corner.
-  if (logoPos !== 'none' && o.plate !== 'logo' && logo && logo.naturalWidth) {
+  if (cornerPhoto && images.photo?.naturalWidth) {
+    const size = o.logoSize * s * 0.55
+    const lx = logoPos.endsWith('l') ? M : W - M - size
+    const ly = logoPos.startsWith('t') ? M : H - M - size
+    ctx.save()
+    ctx.beginPath()
+    ctx.arc(lx + size / 2, ly + size / 2, size / 2, 0, Math.PI * 2)
+    ctx.clip()
+    const r = Math.max(size / images.photo.naturalWidth, size / images.photo.naturalHeight)
+    const w = images.photo.naturalWidth * r
+    const h = images.photo.naturalHeight * r
+    ctx.drawImage(images.photo, lx + (size - w) / 2, ly + (size - h) / 2, w, h)
+    ctx.restore()
+  } else if (logoPos !== 'none' && plate !== 'logo' && logo && logo.naturalWidth) {
     const maxH = o.logoSize * s * 0.6
     const r = Math.min(maxH / logo.naturalHeight, (W * 0.2) / logo.naturalWidth)
     const w = logo.naturalWidth * r

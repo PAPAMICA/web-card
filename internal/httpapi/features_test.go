@@ -81,7 +81,7 @@ func TestSignaturePreviewImagesLoad(t *testing.T) {
 		if !strings.HasPrefix(src, e.cfg.PublicBaseURL+"/") {
 			t.Fatalf("image URL must be absolute: %s", src)
 		}
-		if strings.Contains(src, "/assets/logo") {
+		if strings.Contains(src, "/logo.png") || strings.Contains(src, "/assets/logo") {
 			logoSrc = src
 		}
 		u, _ := url.Parse(src)
@@ -98,13 +98,14 @@ func TestSignaturePreviewImagesLoad(t *testing.T) {
 			t.Fatalf("%s does not decode (naturalWidth 0): %v", src, err)
 		}
 	}
-	if !strings.Contains(logoSrc, "/assets/logo.") {
+	if !strings.Contains(logoSrc, "/logo.png") && !strings.Contains(logoSrc, "/assets/logo.") {
 		t.Fatalf("light background must use the regular logo, got %q", logoSrc)
 	}
 	dark := e.do("GET", base+"/signature?format=fragment&background=%230f172a", nil, as)
 	expect(t, dark, 200, "dark fragment")
-	if !strings.Contains(dark.Body.String(), "/assets/logo_dark.") {
-		t.Fatalf("dark background must use the dark logo: %s", truncate(dark.Body.String()))
+	bodyDark := dark.Body.String()
+	if !strings.Contains(bodyDark, "/logo-dark.png") && !strings.Contains(bodyDark, "/assets/logo_dark.") {
+		t.Fatalf("dark background must use the dark logo: %s", truncate(bodyDark))
 	}
 	cfg := base64.RawURLEncoding.EncodeToString([]byte(`{"layout":"executive","photo_pos":"none","accent":"#7c2d12","phones":[{"kind":"office","value":"+33 4 50 00 00 00"}]}`))
 	rich := e.do("GET", base+"/signature?format=fragment&cfg="+cfg, nil, as)

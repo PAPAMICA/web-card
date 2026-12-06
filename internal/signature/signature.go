@@ -137,6 +137,9 @@ type Options struct {
 	// Background of the signature block; empty keeps the mail client's own
 	// background (assumed light). The logo variant follows its luminance.
 	Background string `json:"background"`
+
+	// SwapPhotoLogo exchanges photo and logo positions (one click in the editor).
+	SwapPhotoLogo bool `json:"swap_photo_logo"`
 }
 
 // Image is an absolute image URL with its natural size (0 when unknown).
@@ -359,6 +362,9 @@ func safeHref(raw string) string {
 func httpURL(s string) string {
 	h := safeHref(s)
 	if h == "" || !strings.HasPrefix(strings.ToLower(h), "http") || strings.ContainsAny(h, " \"<>") {
+		return ""
+	}
+	if strings.Contains(strings.ToLower(h), ".svg") {
 		return ""
 	}
 	return h
@@ -950,8 +956,19 @@ func Render(d carddata.Data, a Assets, o Options) string {
 			bottom = append(bottom, img)
 		}
 	}
-	place(photo, o.PhotoPos)
-	place(logo, o.LogoPos)
+	pp, lp := o.PhotoPos, o.LogoPos
+	if o.SwapPhotoLogo && pp != "none" && lp != "none" {
+		if pp == lp {
+			place(logo, lp)
+			place(photo, pp)
+		} else {
+			place(photo, lp)
+			place(logo, pp)
+		}
+	} else {
+		place(photo, pp)
+		place(logo, lp)
+	}
 	if qr := r.qr(); qr != "" {
 		if o.Layout == "centered" {
 			bottom = append(bottom, qr)
@@ -1029,4 +1046,15 @@ func Document(fragment string, dark bool) string {
 		bg = "#1f1f1f"
 	}
 	return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>Signature</title></head><body style="margin:0;padding:20px;background-color:` + bg + `;">` + fragment + `</body></html>`
+}
+
+// CopyPage is a public, selectable HTML page opened on a phone to copy the signature
+// when rich clipboard APIs are unavailable (e.g. Apple Mail on iOS).
+func CopyPage(fragment, instructions string) string {
+	inst := strings.TrimSpace(instructions)
+	if inst != "" {
+		inst = `<p style="margin:0 0 16px;font-family:system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.45;color:#334155;max-width:640px;">` + esc(inst) + `</p>`
+	}
+	return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Signature</title></head><body style="margin:0;padding:16px;background:#f8fafc;-webkit-user-select:text;user-select:text;">` + inst +
+		`<div id="signature" style="display:inline-block;max-width:100%;">` + fragment + `</div></body></html>`
 }
