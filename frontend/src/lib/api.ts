@@ -11,12 +11,15 @@ export class ApiError extends Error {
 type Body = Record<string, unknown> | unknown[] | FormData | undefined
 
 async function request<T>(method: string, path: string, body?: Body): Promise<T> {
-  const init: RequestInit = { method, credentials: 'same-origin', headers: { Accept: 'application/json' } }
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  // Some reverse proxies reject PUT/PATCH/DELETE outright; the server honours this override on POST.
+  if (method !== 'GET' && method !== 'POST') headers['X-HTTP-Method-Override'] = method
+  const init: RequestInit = { method: method === 'GET' ? 'GET' : 'POST', credentials: 'same-origin', headers }
   if (body instanceof FormData) {
     init.body = body
   } else if (body !== undefined) {
     init.body = JSON.stringify(body)
-    ;(init.headers as Record<string, string>)['Content-Type'] = 'application/json'
+    headers['Content-Type'] = 'application/json'
   }
   let res: Response
   try {
@@ -35,7 +38,9 @@ async function request<T>(method: string, path: string, body?: Body): Promise<T>
   }
   if (!res.ok) {
     const j = (json ?? {}) as { code?: string; error?: string }
-    throw new ApiError(res.status, j.code || statusCode(res.status), j.error || res.statusText)
+    // A 403 without the API's JSON body was produced upstream (proxy/WAF), not by a permission check.
+    const fallback = res.status === 403 && !j.code ? 'blocked' : statusCode(res.status)
+    throw new ApiError(res.status, j.code || fallback, j.error || res.statusText)
   }
   return json as T
 }

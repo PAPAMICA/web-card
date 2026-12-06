@@ -26,6 +26,7 @@ export const fr = {
     server: 'Erreur du serveur. Réessayez plus tard.',
     internal: 'Erreur du serveur. Réessayez plus tard.',
     csrf: 'Requête refusée pour des raisons de sécurité. Rechargez la page.',
+    blocked: "Requête bloquée par le serveur frontal (proxy) avant d'atteindre WebCard. Contactez l'administrateur.",
     consent_required: 'Merci de cocher la case de consentement.',
     invalid_email: 'Adresse e-mail invalide.',
     leads_disabled: 'Le formulaire de contact est désactivé sur cette carte.',
