@@ -772,37 +772,42 @@ func TestSuperAdminManagesLegacyCards(t *testing.T) {
 	expect(t, e.do("DELETE", "/api/cards/"+id, nil, withCookie(admin)), 200, "super-admin deletes legacy card")
 }
 
-// The front-end tunnels PUT/PATCH/DELETE through POST because some proxies drop those verbs.
-func TestMethodOverride(t *testing.T) {
+// Mutations use native verbs; X-HTTP-Method-Override is a restricted header for the
+// proxy WAF (OWASP CRS 920450) and must never change the method.
+func TestNativeMethodsWithoutOverride(t *testing.T) {
 	e := newEnv(t)
 	e.importLegacy()
 	_, admin := e.user("contact@genevois-informatique.com", true)
 	c, err := e.st.GetCardByPublicID(context.Background(), legacyID)
 	must(t, err)
 	p := "/api/cards/" + c.ID.String()
-	put := withHeader("X-HTTP-Method-Override", "PUT")
+	override := func(m string) reqOpt { return withHeader("X-HTTP-Method-Override", m) }
 
 	var view map[string]interface{}
 	rec := e.do("GET", p, nil, withCookie(admin))
 	expect(t, rec, 200, "read")
 	decode(t, rec, &view)
-	view["label"] = "Via POST"
-	expect(t, e.do("POST", p, view, withCookie(admin), put), 200, "POST+override=PUT updates")
-	decode(t, e.do("GET", p, nil, withCookie(admin)), &view)
-	if view["label"] != "Via POST" {
-		t.Fatalf("override did not reach the update handler: %v", view["label"])
-	}
-	expect(t, e.do("POST", p, view, withCookie(admin)), 405, "plain POST is not an update")
-	expect(t, e.do("POST", p, view, withCookie(admin), withHeader("X-HTTP-Method-Override", "GET")), 405, "only mutating verbs are tunnelled")
 
-	rec = e.do("POST", p, view, withCookie(admin), put, withHeader("Origin", "https://evil.example"))
-	expect(t, rec, 403, "override keeps the CSRF check")
-	if !strings.Contains(rec.Body.String(), `"csrf"`) {
-		t.Fatalf("expected csrf rejection, got %s", rec.Body.String())
+	view["label"] = "Via POST"
+	expect(t, e.do("POST", p, view, withCookie(admin), override("PUT")), 405, "override header is ignored")
+	view["label"] = "Via PUT"
+	expect(t, e.do("PUT", p, view, withCookie(admin)), 200, "native PUT updates")
+	decode(t, e.do("GET", p, nil, withCookie(admin)), &view)
+	if view["label"] != "Via PUT" {
+		t.Fatalf("native PUT did not update: %v", view["label"])
 	}
-	expect(t, e.do("GET", "/"+legacyID, nil, put), 200, "override ignored outside /api")
+
+	for _, m := range []string{"PUT", "PATCH", "DELETE"} {
+		rec = e.do(m, p, view, withCookie(admin), withHeader("Origin", "https://evil.example"))
+		expect(t, rec, 403, m+" keeps the CSRF check")
+		if !strings.Contains(rec.Body.String(), `"csrf"`) {
+			t.Fatalf("%s: expected csrf rejection, got %s", m, rec.Body.String())
+		}
+	}
 
 	_, outsider := e.user("outsider@example.com", false)
-	expect(t, e.do("POST", p, view, withCookie(outsider), put), 404, "override keeps permission checks")
-	expect(t, e.do("POST", p, nil, withCookie(admin), withHeader("X-HTTP-Method-Override", "DELETE")), 200, "POST+override=DELETE deletes")
+	expect(t, e.do("PUT", p, view, withCookie(outsider)), 404, "permission checks apply")
+	expect(t, e.do("POST", p, nil, withCookie(admin), override("DELETE")), 405, "override cannot delete")
+	expect(t, e.do("GET", p, nil, withCookie(admin)), 200, "card still exists")
+	expect(t, e.do("DELETE", p, nil, withCookie(admin)), 200, "native DELETE deletes")
 }

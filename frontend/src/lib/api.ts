@@ -12,9 +12,7 @@ type Body = Record<string, unknown> | unknown[] | FormData | undefined
 
 async function request<T>(method: string, path: string, body?: Body): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  // Some reverse proxies reject PUT/PATCH/DELETE outright; the server honours this override on POST.
-  if (method !== 'GET' && method !== 'POST') headers['X-HTTP-Method-Override'] = method
-  const init: RequestInit = { method: method === 'GET' ? 'GET' : 'POST', credentials: 'same-origin', headers }
+  const init: RequestInit = { method, credentials: 'same-origin', headers }
   if (body instanceof FormData) {
     init.body = body
   } else if (body !== undefined) {
