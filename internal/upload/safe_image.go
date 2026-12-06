@@ -1,89 +1,140 @@
+// Package upload validates user images by decoding and re-encoding them, so no
+// original bytes (SVG, HTML, polyglots, EXIF) are ever stored or served.
 package upload
 
 import (
 	"bytes"
 	"fmt"
 	"image"
+	"image/draw"
 	_ "image/gif"
-	_ "image/jpeg"
-	_ "image/png"
+	"image/jpeg"
+	"image/png"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 
-	"golang.org/x/image/draw"
+	xdraw "golang.org/x/image/draw"
+	_ "golang.org/x/image/webp"
 )
 
-const maxImageDim = 4096
+const (
+	DefaultMaxBytes = 5 << 20
+	maxImageDim     = 6000
+	maxPixels       = 24_000_000
+)
 
-var allowedMIME = map[string]string{
-	"image/jpeg": ".jpg",
-	"image/png":  ".png",
-	"image/gif":  ".gif",
+var allowedMIME = map[string]bool{
+	"image/jpeg": true,
+	"image/png":  true,
+	"image/gif":  true,
+	"image/webp": true,
 }
 
-// SaveSafeImage reads the file, detects type, decodes, re-encodes, and writes dest with a safe extension.
-func SaveSafeImage(r io.Reader, destDir, baseName string, maxDim int) (finalPath string, err error) {
-	data, err := io.ReadAll(io.LimitReader(r, MaxBytes+1))
+func PublicURL(publicID, filename string) string {
+	return fmt.Sprintf("/%s/assets/%s", publicID, filename)
+}
+
+// SaveSafeImage decodes the upload, resizes it to maxDim and writes baseName.jpg
+// (opaque images) or baseName.png (images with transparency) into destDir.
+func SaveSafeImage(r io.Reader, destDir, baseName string, maxDim int, maxBytes int64) (string, error) {
+	if maxBytes <= 0 {
+		maxBytes = DefaultMaxBytes
+	}
+	data, err := io.ReadAll(io.LimitReader(r, maxBytes+1))
 	if err != nil {
 		return "", err
 	}
-	if len(data) > MaxBytes {
-		return "", fmt.Errorf("fichier trop volumineux")
+	if int64(len(data)) > maxBytes {
+		return "", fmt.Errorf("fichier trop volumineux (max %d Mo)", maxBytes>>20)
 	}
 	if len(data) == 0 {
 		return "", fmt.Errorf("fichier vide")
 	}
-	contentType := http.DetectContentType(data)
-	ext, ok := allowedMIME[contentType]
-	if !ok {
-		return "", fmt.Errorf("type de fichier non autorisé")
+	if !allowedMIME[http.DetectContentType(data)] {
+		return "", fmt.Errorf("format non autorisé (JPEG, PNG, GIF ou WebP)")
 	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
 		return "", fmt.Errorf("image non décodable")
 	}
-	if cfg.Width > maxImageDim || cfg.Height > maxImageDim {
-		return "", fmt.Errorf("dimensions image trop grandes")
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxImageDim || cfg.Height > maxImageDim || cfg.Width*cfg.Height > maxPixels {
+		return "", fmt.Errorf("dimensions de l'image trop grandes")
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return "", fmt.Errorf("image non décodable")
 	}
+	img = resize(img, maxDim)
 	if err := os.MkdirAll(destDir, 0o755); err != nil {
 		return "", err
 	}
-	finalPath = filepath.Join(destDir, baseName+ext)
-	out, err := os.Create(finalPath)
+	ext := ".jpg"
+	if hasAlpha(img) {
+		ext = ".png"
+	}
+	for _, old := range []string{".jpg", ".png", ".gif", ".webp"} {
+		_ = os.Remove(filepath.Join(destDir, baseName+old))
+	}
+	finalPath := filepath.Join(destDir, baseName+ext)
+	tmp, err := os.CreateTemp(destDir, ".upload-*")
 	if err != nil {
 		return "", err
 	}
-	defer out.Close()
-	if err := encodeReSized(out, img, maxDim, contentType); err != nil {
-		_ = os.Remove(finalPath)
+	defer os.Remove(tmp.Name())
+	if ext == ".png" {
+		err = png.Encode(tmp, img)
+	} else {
+		err = jpeg.Encode(tmp, flatten(img), &jpeg.Options{Quality: 88})
+	}
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
 		return "", err
 	}
+	if err := os.Rename(tmp.Name(), finalPath); err != nil {
+		return "", err
+	}
+	_ = os.Chmod(finalPath, 0o644)
 	return finalPath, nil
 }
 
-func encodeReSized(w io.Writer, img image.Image, maxDim int, contentType string) error {
+func resize(img image.Image, maxDim int) image.Image {
 	b := img.Bounds()
-	wi, hi := b.Dx(), b.Dy()
-	if wi > maxDim || hi > maxDim {
-		if wi > hi {
-			hi = hi * maxDim / wi
-			wi = maxDim
-		} else {
-			wi = wi * maxDim / hi
-			hi = maxDim
-		}
-		dst := image.NewRGBA(image.Rect(0, 0, wi, hi))
-		draw.CatmullRom.Scale(dst, dst.Bounds(), img, b, draw.Over, nil)
-		img = dst
+	w, h := b.Dx(), b.Dy()
+	if maxDim <= 0 || (w <= maxDim && h <= maxDim) {
+		return img
 	}
-	if contentType == "image/png" || contentType == "image/gif" {
-		return encodePNG(w, img)
+	if w > h {
+		h = h * maxDim / w
+		w = maxDim
+	} else {
+		w = w * maxDim / h
+		h = maxDim
 	}
-	return encodeJPEG(w, img)
+	if w < 1 {
+		w = 1
+	}
+	if h < 1 {
+		h = 1
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	xdraw.CatmullRom.Scale(dst, dst.Bounds(), img, b, xdraw.Over, nil)
+	return dst
+}
+
+func hasAlpha(img image.Image) bool {
+	if o, ok := img.(interface{ Opaque() bool }); ok {
+		return !o.Opaque()
+	}
+	return true
+}
+
+func flatten(img image.Image) image.Image {
+	dst := image.NewRGBA(img.Bounds())
+	draw.Draw(dst, dst.Bounds(), image.White, image.Point{}, draw.Src)
+	draw.Draw(dst, dst.Bounds(), img, img.Bounds().Min, draw.Over)
+	return dst
 }

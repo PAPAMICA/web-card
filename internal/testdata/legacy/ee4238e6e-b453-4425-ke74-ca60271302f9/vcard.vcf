@@ -1,0 +1,21 @@
+BEGIN:VCARD
+VERSION:3.0
+PRODID:-//Apple Inc.//macOS 13.0//EN
+N:Dupont-Martin;Jeanne;;;
+FN:Jeanne Dupont-Martin
+ORG:Exemple SA;
+TITLE:Directrice\, Opérations
+EMAIL;type=INTERNET;type=WORK;type=pref:jeanne@exemple.ch
+EMAIL;type=INTERNET;type=HOME:jeanne.perso@exemple.net
+TEL;type=CELL;type=VOICE;type=pref:+41791234567
+TEL;type=WORK;type=VOICE:+41 22 345 67 89
+TEL;type=WORK;type=FAX:+41 22 345 67 90
+item1.ADR;type=WORK;type=pref:;;12 Rue du Rhône;Genève;GE;1204;Suisse
+item1.X-ABADR:ch
+item2.ADR;type=HOME:;;Chemin des Vignes 4;Carouge;GE;1227;Suisse
+ADR;type=OTHER:;Entrepôt;Route de Meyrin 200;Meyrin;GE;1217;Suisse
+URL;type=WORK:https://www.exemple.ch
+BDAY:1975-04-12
+NOTE:Conseil & intégration\; depuis 1998\nHoraires : lun-ven 8h-18h\nTVA CHE-123.456.789
+REV:2021-03-04T10:00:00Z
+END:VCARD

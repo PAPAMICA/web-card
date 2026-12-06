@@ -21,15 +21,31 @@ func ParseFile(path string) (models.CardData, string, string, error) {
 	return ParseJS(string(b))
 }
 
-func ParseJS(src string) (models.CardData, string, string, error) {
+// ParseRawFile returns every key of a legacy json_data.js (colors included).
+func ParseRawFile(path string) (map[string]interface{}, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRaw(string(b))
+}
+
+func ParseRaw(src string) (map[string]interface{}, error) {
 	body, err := jsObjectToJSON(src)
 	if err != nil {
-		return models.CardData{}, "", "", err
+		return nil, err
 	}
-
 	var raw map[string]interface{}
 	if err := json.Unmarshal([]byte(body), &raw); err != nil {
-		return models.CardData{}, "", "", fmt.Errorf("parse JSON: %w", err)
+		return nil, fmt.Errorf("parse JSON: %w", err)
+	}
+	return raw, nil
+}
+
+func ParseJS(src string) (models.CardData, string, string, error) {
+	raw, err := ParseRaw(src)
+	if err != nil {
+		return models.CardData{}, "", "", err
 	}
 
 	color1, _ := raw["color1"].(string)

@@ -5,9 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/PAPAMICA/web-card/internal/auth"
+	cmw "github.com/PAPAMICA/web-card/internal/middleware"
 	"github.com/PAPAMICA/web-card/internal/models"
 )
 
@@ -15,24 +14,27 @@ const sessionCookie = "webcard_session"
 
 type ctxKey int
 
-const userCtxKey ctxKey = 1
+const (
+	userCtxKey ctxKey = iota + 1
+	sessionHashCtxKey
+)
 
-func (s *Server) setSession(w http.ResponseWriter, userID uuid.UUID) error {
+func (s *Server) setSession(w http.ResponseWriter, r *http.Request, u *models.User) error {
 	token, err := auth.RandomToken(32)
 	if err != nil {
 		return err
 	}
-	hash := auth.HashToken(token)
 	exp := time.Now().Add(s.cfg.SessionTTL)
-	if err := s.store.CreateSession(context.Background(), userID, hash, exp); err != nil {
+	if err := s.store.CreateSession(r.Context(), u.ID, auth.HashToken(token), exp, r.UserAgent(), cmw.ClientIP(r)); err != nil {
 		return err
 	}
+	s.store.TouchLogin(r.Context(), u.ID)
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookie,
 		Value:    token,
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   s.secureCookie(),
+		Secure:   s.secure,
 		SameSite: http.SameSiteLaxMode,
 		Expires:  exp,
 	})
@@ -40,34 +42,23 @@ func (s *Server) setSession(w http.ResponseWriter, userID uuid.UUID) error {
 }
 
 func (s *Server) clearSession(w http.ResponseWriter, r *http.Request) {
-	c, err := r.Cookie(sessionCookie)
-	if err == nil {
+	if c, err := r.Cookie(sessionCookie); err == nil {
 		_ = s.store.DeleteSession(r.Context(), auth.HashToken(c.Value))
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookie,
-		Value:    "",
-		Path:     "/",
-		HttpOnly: true,
-		Secure:   s.secureCookie(),
-		MaxAge:   -1,
+		Name: sessionCookie, Value: "", Path: "/", HttpOnly: true, Secure: s.secure,
+		SameSite: http.SameSiteLaxMode, MaxAge: -1,
 	})
 }
 
-func (s *Server) currentUser(r *http.Request) (*models.User, error) {
+func (s *Server) currentUser(r *http.Request) (*models.User, string, error) {
 	c, err := r.Cookie(sessionCookie)
-	if err != nil {
-		return nil, err
+	if err != nil || c.Value == "" {
+		return nil, "", http.ErrNoCookie
 	}
-	id, err := s.store.GetSessionUserID(r.Context(), auth.HashToken(c.Value))
-	if err != nil {
-		return nil, err
-	}
-	return s.store.GetUserByID(r.Context(), id)
-}
-
-func withUser(ctx context.Context, u *models.User) context.Context {
-	return context.WithValue(ctx, userCtxKey, u)
+	hash := auth.HashToken(c.Value)
+	u, err := s.store.GetSessionUser(r.Context(), hash)
+	return u, hash, err
 }
 
 func userFromCtx(ctx context.Context) *models.User {
@@ -75,14 +66,21 @@ func userFromCtx(ctx context.Context) *models.User {
 	return u
 }
 
+func sessionHashFromCtx(ctx context.Context) string {
+	h, _ := ctx.Value(sessionHashCtxKey).(string)
+	return h
+}
+
 func (s *Server) requireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		u, err := s.currentUser(r)
+		u, hash, err := s.currentUser(r)
 		if err != nil {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "non authentifié"})
+			jsonError(w, http.StatusUnauthorized, "unauthenticated", "non authentifié")
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(withUser(r.Context(), u)))
+		ctx := context.WithValue(r.Context(), userCtxKey, u)
+		ctx = context.WithValue(ctx, sessionHashCtxKey, hash)
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
@@ -90,13 +88,13 @@ func (s *Server) requireSuperAdmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u := userFromCtx(r.Context())
 		if u == nil || !u.IsSuperAdmin {
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "réservé aux administrateurs"})
+			forbidden(w)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
 }
 
-func (s *Server) secureCookie() bool {
-	return s.secureOK
+func withUserCtx(ctx context.Context, u *models.User) context.Context {
+	return context.WithValue(ctx, userCtxKey, u)
 }

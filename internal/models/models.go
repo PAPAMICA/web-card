@@ -12,45 +12,65 @@ type OrgRole string
 const (
 	RoleOwner  OrgRole = "owner"
 	RoleEditor OrgRole = "editor"
+	RoleMember OrgRole = "member"
 )
 
-type CardTheme string
+func ValidOrgRole(r OrgRole) bool {
+	return r == RoleOwner || r == RoleEditor || r == RoleMember
+}
+
+type CardTheme = string
 
 const (
 	ThemeLegacy CardTheme = "legacy"
-	ThemeModern CardTheme = "modern"
-	ThemeMinimal CardTheme = "minimal"
-	ThemeBold   CardTheme = "bold"
+)
+
+const (
+	SourceApp          = "app"
+	SourceLegacyImport = "legacy_import"
+	SourceCSVImport    = "csv_import"
 )
 
 type User struct {
-	ID           uuid.UUID `json:"id"`
-	Email        string    `json:"email"`
-	DisplayName  string    `json:"display_name"`
-	IsSuperAdmin bool      `json:"is_super_admin"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID           uuid.UUID  `json:"id"`
+	Email        string     `json:"email"`
+	DisplayName  string     `json:"display_name"`
+	IsSuperAdmin bool       `json:"is_super_admin"`
+	Locale       string     `json:"locale"`
+	DisabledAt   *time.Time `json:"disabled_at,omitempty"`
+	LastLoginAt  *time.Time `json:"last_login_at,omitempty"`
+	CreatedAt    time.Time  `json:"created_at"`
 }
 
 type Organization struct {
-	ID        uuid.UUID `json:"id"`
-	Name      string    `json:"name"`
-	PlanID    string    `json:"plan_id"`
-	CreatedAt time.Time `json:"created_at"`
+	ID         uuid.UUID  `json:"id"`
+	Name       string     `json:"name"`
+	DisabledAt *time.Time `json:"disabled_at,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+	Role       OrgRole    `json:"role,omitempty"`
+	CardCount  int        `json:"card_count"`
+	Members    int        `json:"member_count"`
 }
 
-type OrganizationMember struct {
-	OrganizationID uuid.UUID
-	UserID         uuid.UUID
-	Role           OrgRole
+type OrgMember struct {
+	UserID      uuid.UUID  `json:"user_id"`
+	Email       string     `json:"email"`
+	DisplayName string     `json:"display_name"`
+	Role        OrgRole    `json:"role"`
+	JoinedAt    time.Time  `json:"joined_at"`
+	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
 }
 
 type ContactCard struct {
 	ID             uuid.UUID       `json:"id"`
 	OrganizationID uuid.UUID       `json:"organization_id"`
 	PublicID       string          `json:"public_id"`
-	OriginalVcard  *string         `json:"original_vcard_path,omitempty"`
+	OriginalVcard  *string         `json:"-"`
+	HasOriginal    bool            `json:"has_original_vcard"`
 	VcardPristine  bool            `json:"vcard_pristine"`
 	Slug           *string         `json:"slug,omitempty"`
+	Label          string          `json:"label"`
+	Source         string          `json:"source"`
 	Theme          CardTheme       `json:"theme"`
 	ColorMode      string          `json:"color_mode"`
 	Color1         string          `json:"color1"`
@@ -61,15 +81,31 @@ type ContactCard struct {
 	OwnerUserID    *uuid.UUID      `json:"owner_user_id,omitempty"`
 	FontFamily     string          `json:"font_family"`
 	VideoURL       *string         `json:"video_url,omitempty"`
-	AvatarPath     *string         `json:"avatar_path,omitempty"`
-	WelcomePath    *string         `json:"welcome_path,omitempty"`
+	AvatarPath     *string         `json:"-"`
+	WelcomePath    *string         `json:"-"`
+	LogoPath       *string         `json:"-"`
+	BannerPath     *string         `json:"-"`
 	ViewCount      int64           `json:"view_count"`
 	DownloadCount  int64           `json:"download_count"`
+	DisabledAt     *time.Time      `json:"disabled_at,omitempty"`
+	DeletedAt      *time.Time      `json:"deleted_at,omitempty"`
 	CreatedAt      time.Time       `json:"created_at"`
 	UpdatedAt      time.Time       `json:"updated_at"`
+
+	OrganizationName string     `json:"organization_name,omitempty"`
+	OrgDisabledAt    *time.Time `json:"-"`
+	OwnerEmail       string     `json:"owner_email,omitempty"`
 }
 
-// CardData mirrors legacy json_data fields used by the editor and public renderer.
+func (c *ContactCard) IsLegacy() bool { return c.Source == SourceLegacyImport }
+
+// Live reports whether the card is publicly reachable.
+func (c *ContactCard) Live() bool {
+	return c.DisabledAt == nil && c.DeletedAt == nil && c.OrgDisabledAt == nil
+}
+
+// CardData mirrors the legacy json_data fields still read by the Classic renderer
+// and the Wallet builders. The full editable model lives in internal/carddata.
 type CardData struct {
 	ShowDirections bool                   `json:"show_directions"`
 	ShowPreview    interface{}            `json:"showPreview"`
@@ -90,20 +126,20 @@ type CardData struct {
 	City           string                 `json:"city"`
 	Zip            string                 `json:"zip"`
 	Country        string                 `json:"country"`
-	Venue2         string                 `json:"venue2"`
-	Street2        string                 `json:"street2"`
-	StreetNumber2  string                 `json:"street_number2"`
-	City2          string                 `json:"city2"`
-	State2         string                 `json:"state2"`
-	Zip2           string                 `json:"zip2"`
-	Country2       string                 `json:"country2"`
-	Venue3         string                 `json:"venue3"`
-	Street3        string                 `json:"street3"`
-	StreetNumber3  string                 `json:"street_number3"`
-	City3          string                 `json:"city3"`
-	State3         string                 `json:"state3"`
-	Zip3           string                 `json:"zip3"`
-	Country3       string                 `json:"country3"`
+	Venue2         string                 `json:"venue2,omitempty"`
+	Street2        string                 `json:"street2,omitempty"`
+	StreetNumber2  string                 `json:"street_number2,omitempty"`
+	City2          string                 `json:"city2,omitempty"`
+	State2         string                 `json:"state2,omitempty"`
+	Zip2           string                 `json:"zip2,omitempty"`
+	Country2       string                 `json:"country2,omitempty"`
+	Venue3         string                 `json:"venue3,omitempty"`
+	Street3        string                 `json:"street3,omitempty"`
+	StreetNumber3  string                 `json:"street_number3,omitempty"`
+	City3          string                 `json:"city3,omitempty"`
+	State3         string                 `json:"state3,omitempty"`
+	Zip3           string                 `json:"zip3,omitempty"`
+	Country3       string                 `json:"country3,omitempty"`
 	Form           json.RawMessage        `json:"form,omitempty"`
 	Website        string                 `json:"website"`
 	Bio            string                 `json:"bio"`
@@ -121,17 +157,4 @@ type SocialChannel struct {
 	Link             string `json:"link"`
 	Label            string `json:"label"`
 	Name             string `json:"name"`
-}
-
-func DefaultCardData() CardData {
-	d := CardData{
-		ShowDirections: false,
-		ShowPreview:    1,
-		Sharing:        true,
-		Avatar:         "img/logo.png",
-		AvatarExtra:    map[string]interface{}{"zoom": 100, "background": "#ffffff"},
-		WelcomeScreen:  "img/logo.png",
-		WelcomeExtra:   map[string]interface{}{"zoom": 50, "background": "#ffffff"},
-	}
-	return d
 }

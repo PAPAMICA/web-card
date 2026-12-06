@@ -1,135 +1,234 @@
+// Package vcard parses and serializes vCard 3.0/4.0 text at the property level.
 package vcard
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
+	"io"
+	"mime/quotedprintable"
 	"os"
 	"strings"
-	"time"
-
-	"github.com/PAPAMICA/web-card/internal/models"
+	"unicode/utf8"
 )
 
-func Build(card *models.ContactCard, photoBytes []byte) string {
-	var d models.CardData
-	_ = json.Unmarshal(card.Data, &d)
-	phones, addrs, note := collectFromJSON(card.Data)
+// Property is one content line. Raw keeps the original unfolded line so it can be
+// written back byte-for-byte.
+type Property struct {
+	Group  string
+	Name   string
+	Params map[string][]string
+	Value  string
+	Raw    string
+}
 
-	first := d.Firstname
-	last := d.Lastname
-	fn := strings.TrimSpace(first + " " + last)
-	if fn == "" {
-		fn = d.Company
-	}
-
-	var b strings.Builder
-	b.WriteString("BEGIN:VCARD\r\n")
-	b.WriteString("VERSION:4.0\r\n")
-	b.WriteString("PRODID:-//WebCard//FR\r\n")
-	b.WriteString(fmt.Sprintf("N:%s;%s;;;\r\n", escape(last), escape(first)))
-	b.WriteString(fmt.Sprintf("FN:%s\r\n", escape(fn)))
-	if d.Company != "" {
-		b.WriteString(fmt.Sprintf("ORG:%s\r\n", escape(d.Company)))
-	}
-	if d.Job != "" {
-		b.WriteString(fmt.Sprintf("TITLE:%s\r\n", escape(d.Job)))
-	}
-	if d.Email != "" {
-		b.WriteString(fmt.Sprintf("EMAIL;TYPE=work:%s\r\n", escape(d.Email)))
-	}
-	if len(phones) == 0 {
-		if d.NumbersMobile != "" {
-			phones = append(phones, d.NumbersMobile)
-		}
-		if d.NumbersPhone != "" {
-			phones = append(phones, d.NumbersPhone)
-		}
-		if d.NumbersFax != "" {
-			phones = append(phones, d.NumbersFax)
-		}
-	}
-	seenPhone := map[string]struct{}{}
-	for _, p := range phones {
-		if _, ok := seenPhone[p]; ok {
-			continue
-		}
-		seenPhone[p] = struct{}{}
-		b.WriteString(fmt.Sprintf("TEL;TYPE=voice:%s\r\n", escape(p)))
-	}
-	if len(addrs) == 0 {
-		if adr := formatAdr(d.Venue, d.StreetNumber, d.Street, d.City, d.State, d.Zip, d.Country); adr != "" {
-			b.WriteString(fmt.Sprintf("ADR;TYPE=work:%s\r\n", adr))
-		}
-	} else {
-		for _, a := range addrs {
-			adr := formatAdr(a.venue, "", a.street, a.city, a.state, a.zip, a.country)
-			if adr != "" {
-				t := "work"
-				if a.suffix == "2" {
-					t = "home"
-				} else if a.suffix == "3" {
-					t = "other"
-				}
-				b.WriteString(fmt.Sprintf("ADR;TYPE=%s:%s\r\n", t, adr))
+// Types returns the lower-cased TYPE parameter values, including v2.1 bare types.
+func (p Property) Types() []string {
+	var out []string
+	for _, v := range p.Params["TYPE"] {
+		for _, t := range strings.Split(v, ",") {
+			if t = strings.ToLower(strings.TrimSpace(t)); t != "" {
+				out = append(out, t)
 			}
 		}
 	}
-	if d.Website != "" {
-		b.WriteString(fmt.Sprintf("URL:%s\r\n", escape(d.Website)))
+	return out
+}
+
+func (p Property) HasType(t string) bool {
+	for _, x := range p.Types() {
+		if x == t {
+			return true
+		}
 	}
-	if len(photoBytes) > 0 {
-		enc := base64.StdEncoding.EncodeToString(photoBytes)
-		b.WriteString(fmt.Sprintf("PHOTO;ENCODING=b;TYPE=JPEG:%s\r\n", foldLine(enc)))
+	return false
+}
+
+// Text returns the unescaped value.
+func (p Property) Text() string { return Unescape(p.Value) }
+
+// Components splits a structured value (N, ADR, ORG) on unescaped semicolons.
+func (p Property) Components() []string {
+	parts := splitUnescaped(p.Value, ';')
+	for i := range parts {
+		parts[i] = Unescape(parts[i])
 	}
-	if note != "" {
-		b.WriteString(fmt.Sprintf("NOTE:%s\r\n", escape(note)))
+	return parts
+}
+
+// Parse returns the properties of the first vCard in src.
+func Parse(src []byte) []Property {
+	text := strings.ReplaceAll(string(src), "\r\n", "\n")
+	text = strings.ReplaceAll(text, "\r", "\n")
+	text = strings.TrimPrefix(text, "\ufeff")
+	var lines []string
+	for _, l := range strings.Split(text, "\n") {
+		if len(lines) > 0 && (strings.HasPrefix(l, " ") || strings.HasPrefix(l, "\t")) {
+			lines[len(lines)-1] += l[1:]
+			continue
+		}
+		if len(lines) > 0 && strings.HasSuffix(lines[len(lines)-1], "=") && isQP(lines[len(lines)-1]) {
+			lines[len(lines)-1] = lines[len(lines)-1][:len(lines[len(lines)-1])-1] + l
+			continue
+		}
+		lines = append(lines, l)
 	}
-	b.WriteString(fmt.Sprintf("REV:%s\r\n", time.Now().UTC().Format("2006-01-02T15:04:05Z")))
-	b.WriteString("END:VCARD\r\n")
+	var out []Property
+	for _, l := range lines {
+		if strings.TrimSpace(l) == "" {
+			continue
+		}
+		p, ok := parseLine(l)
+		if !ok {
+			continue
+		}
+		if p.Name == "END" && strings.EqualFold(p.Value, "VCARD") {
+			break
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+func isQP(line string) bool {
+	head := line
+	if i := strings.Index(line, ":"); i >= 0 {
+		head = line[:i]
+	}
+	return strings.Contains(strings.ToUpper(head), "QUOTED-PRINTABLE")
+}
+
+func parseLine(l string) (Property, bool) {
+	colon := indexOutsideQuotes(l, ':')
+	if colon < 0 {
+		return Property{}, false
+	}
+	head, value := l[:colon], l[colon+1:]
+	segs := splitOutsideQuotes(head, ';')
+	name := segs[0]
+	p := Property{Params: map[string][]string{}, Raw: l, Value: value}
+	if i := strings.Index(name, "."); i >= 0 {
+		p.Group, name = name[:i], name[i+1:]
+	}
+	p.Name = strings.ToUpper(strings.TrimSpace(name))
+	if p.Name == "" {
+		return Property{}, false
+	}
+	for _, s := range segs[1:] {
+		k, v, found := strings.Cut(s, "=")
+		if !found {
+			p.Params["TYPE"] = append(p.Params["TYPE"], s)
+			continue
+		}
+		k = strings.ToUpper(strings.TrimSpace(k))
+		p.Params[k] = append(p.Params[k], strings.Trim(v, `"`))
+	}
+	for _, enc := range p.Params["ENCODING"] {
+		if strings.EqualFold(enc, "QUOTED-PRINTABLE") {
+			if b, err := io.ReadAll(quotedprintable.NewReader(strings.NewReader(value))); err == nil {
+				p.Value = Escape(string(b))
+			}
+		}
+	}
+	return p, true
+}
+
+func indexOutsideQuotes(s string, c byte) int {
+	in := false
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '"':
+			in = !in
+		case c:
+			if !in {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+func splitOutsideQuotes(s string, c byte) []string {
+	var out []string
+	in := false
+	start := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '"':
+			in = !in
+		case c:
+			if !in {
+				out = append(out, s[start:i])
+				start = i + 1
+			}
+		}
+	}
+	return append(out, s[start:])
+}
+
+func splitUnescaped(s string, sep byte) []string {
+	var out []string
+	var cur strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) {
+			cur.WriteByte(s[i])
+			cur.WriteByte(s[i+1])
+			i++
+			continue
+		}
+		if s[i] == sep {
+			out = append(out, cur.String())
+			cur.Reset()
+			continue
+		}
+		cur.WriteByte(s[i])
+	}
+	return append(out, cur.String())
+}
+
+func Unescape(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) {
+			switch s[i+1] {
+			case 'n', 'N':
+				b.WriteByte('\n')
+			default:
+				b.WriteByte(s[i+1])
+			}
+			i++
+			continue
+		}
+		b.WriteByte(s[i])
+	}
 	return b.String()
 }
 
-func BuildV3(card *models.ContactCard, photoBytes []byte) string {
-	v4 := Build(card, photoBytes)
-	return strings.Replace(v4, "VERSION:4.0", "VERSION:3.0", 1)
-}
-
-func formatAdr(venue, streetNum, street, city, state, zip, country string) string {
-	line := strings.TrimSpace(streetNum + " " + street)
-	if line == "" && venue != "" {
-		line = venue
-	}
-	parts := []string{"", "", line, city, state, zip, country}
-	if strings.Trim(strings.Join(parts[2:], " "), " ") == "" {
-		return ""
-	}
-	for i, p := range parts {
-		parts[i] = escape(p)
-	}
-	return strings.Join(parts, ";")
-}
-
-func escape(s string) string {
+func Escape(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
 	return strings.NewReplacer("\\", "\\\\", ";", "\\;", ",", "\\,", "\n", "\\n").Replace(s)
 }
 
-func foldLine(s string) string {
-	if len(s) <= 70 {
-		return s
+// EscapeComponent escapes one component of a structured value.
+func EscapeComponent(s string) string { return Escape(s) }
+
+// Fold splits a content line at 75 octets without breaking UTF-8 sequences.
+func Fold(line string) string {
+	const max = 75
+	if len(line) <= max {
+		return line
 	}
-	var out strings.Builder
-	for i := 0; i < len(s); i += 70 {
-		end := i + 70
-		if end > len(s) {
-			end = len(s)
+	var b strings.Builder
+	limit := max
+	for len(line) > limit {
+		cut := limit
+		for cut > 0 && !utf8.RuneStart(line[cut]) {
+			cut--
 		}
-		if i > 0 {
-			out.WriteString("\r\n ")
-		}
-		out.WriteString(s[i:end])
+		b.WriteString(line[:cut])
+		b.WriteString("\r\n ")
+		line = line[cut:]
+		limit = max - 1
 	}
-	return out.String()
+	b.WriteString(line)
+	return b.String()
 }
 
 func LoadPhoto(path string) ([]byte, error) {

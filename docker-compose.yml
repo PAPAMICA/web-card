@@ -8,7 +8,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U webcard"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -20,14 +20,42 @@ services:
     environment:
       HTTP_ADDR: ":8080"
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       DATABASE_URL: postgres://${POSTGRES_USER:-webcard}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-webcard}?sslmode=disable
       SESSION_SECRET: ${SESSION_SECRET:?Définir SESSION_SECRET dans .env}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      NOTIFY_EMAIL: ${NOTIFY_EMAIL:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_FROM_NAME: ${SMTP_FROM_NAME:-WebCard}
+      SMTP_TLS: ${SMTP_TLS:-starttls}
+      SESSION_TTL: ${SESSION_TTL:-336h}
+      MAGIC_LINK_TTL: ${MAGIC_LINK_TTL:-15m}
+      INVITATION_TTL: ${INVITATION_TTL:-168h}
+      RATE_LIMIT_AUTH_PER_MIN: ${RATE_LIMIT_AUTH_PER_MIN:-5}
+      RATE_LIMIT_FORMS_PER_HOUR: ${RATE_LIMIT_FORMS_PER_HOUR:-5}
+      RATE_LIMIT_LEADS_PER_HOUR: ${RATE_LIMIT_LEADS_PER_HOUR:-10}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-5242880}
+      MAX_CSV_IMPORT_ROWS: ${MAX_CSV_IMPORT_ROWS:-500}
+      FRAME_ANCESTORS_EMBED: ${FRAME_ANCESTORS_EMBED:-*}
+      LEGAL_COMPANY: ${LEGAL_COMPANY:-Genevois Informatique}
+      LEGAL_ADDRESS: ${LEGAL_ADDRESS:-}
+      LEGAL_EMAIL: ${LEGAL_EMAIL:-}
+      LEGAL_PHONE: ${LEGAL_PHONE:-}
+      LEGAL_REGISTRY: ${LEGAL_REGISTRY:-}
+      LEGAL_DIRECTOR: ${LEGAL_DIRECTOR:-}
+      LEGAL_HOST: ${LEGAL_HOST:-}
+      APPLE_PASS_TYPE_ID: ${APPLE_PASS_TYPE_ID:-}
+      APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
+      APPLE_PASS_CERT_PATH: ${APPLE_PASS_CERT_PATH:-}
+      APPLE_PASS_KEY_PATH: ${APPLE_PASS_KEY_PATH:-}
+      APPLE_PASS_KEY_PASSWORD: ${APPLE_PASS_KEY_PASSWORD:-}
+      APPLE_WWDR_CERT_PATH: ${APPLE_WWDR_CERT_PATH:-}
+      GOOGLE_WALLET_ISSUER_ID: ${GOOGLE_WALLET_ISSUER_ID:-}
+      GOOGLE_WALLET_SA_KEY_PATH: ${GOOGLE_WALLET_SA_KEY_PATH:-}
       UPLOAD_DIR: /app/uploads
       MIGRATIONS_DIR: /app/migrations
       WEB_DIST: /app/frontend/dist
