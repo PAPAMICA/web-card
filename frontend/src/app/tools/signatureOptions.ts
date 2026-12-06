@@ -73,6 +73,7 @@ export type SigOptions = {
   booking_url: string
   disclaimer: string
   background: string
+  swap_photo_logo: boolean
 }
 
 /** Default position of the logo for each layout (mirrors the server). */
@@ -111,7 +112,12 @@ export function sigDefaults(card: Card): SigOptions {
     booking_url: '',
     disclaimer: '',
     background: '',
+    swap_photo_logo: false,
   }
+}
+
+export function canSwapPhotoLogo(card: Card, o: SigOptions): boolean {
+  return o.photo_pos !== 'none' && o.logo_pos !== 'none' && !!card.assets.avatar && !!(card.assets.logo || card.assets.logo_dark)
 }
 
 const KIND_OF: Record<string, PhoneKind> = { mobile: 'mobile', cell: 'mobile', fax: 'fax', work: 'office' }

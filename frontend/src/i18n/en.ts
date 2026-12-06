@@ -700,11 +700,17 @@ const enBase = {
         '3': 'Create a signature and paste it into the editor.',
         '4': 'Set it as default for new messages and save.',
       },
-      apple: {
+      apple_mac: {
         '1': 'Click "Copy signature".',
-        '2': 'In Mail, open Settings → Signatures and add a signature.',
+        '2': 'In Mail (macOS), open Settings → Signatures and add a signature.',
         '3': 'Untick "Always match my default message font", then paste.',
         '4': 'Close the window: the signature is saved.',
+      },
+      apple_ios: {
+        '1': 'On your iPhone, open the "Public signature page" link in Safari (same card and options).',
+        '2': 'Long-press the signature, tap Select All, then Copy.',
+        '3': 'In Settings → Apps → Mail → Signature (or Settings → Mail → Signature), paste.',
+        '4': 'If images are missing, copy from the public page or from a Mac instead of the in-app Copy button.',
       },
     },
   },

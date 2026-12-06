@@ -19,6 +19,7 @@ import (
 	cmw "github.com/PAPAMICA/web-card/internal/middleware"
 	"github.com/PAPAMICA/web-card/internal/models"
 	"github.com/PAPAMICA/web-card/internal/publicid"
+	"github.com/PAPAMICA/web-card/internal/signature"
 	"github.com/PAPAMICA/web-card/internal/store"
 	"github.com/PAPAMICA/web-card/internal/vbackground"
 	"github.com/PAPAMICA/web-card/internal/vcard"
@@ -418,6 +419,93 @@ func (s *Server) serveCardFile(w http.ResponseWriter, r *http.Request, c *models
 
 func (s *Server) handlePublicAsset(w http.ResponseWriter, r *http.Request, c *models.ContactCard) {
 	s.serveCardFile(w, r, c, chi.URLParam(r, "file"))
+}
+
+func (s *Server) handlePublicSignaturePage(w http.ResponseWriter, r *http.Request, c *models.ContactCard) {
+	frag, err := s.signatureFor(r, c)
+	if err != nil {
+		badRequest(w, err.Error())
+		return
+	}
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src https:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "private, no-store")
+	_, _ = w.Write([]byte(signature.CopyPage(frag, signatureCopyHint(langOf(r)))))
+}
+
+func signatureCopyHint(lang string) string {
+	if lang == "en" {
+		return "Long-press the signature below, choose Select All, then Copy. In Mail, paste into your signature."
+	}
+	return "Appuyez longuement sur la signature ci-dessous, touchez Sélectionner tout, puis Copier. Dans Mail, collez dans votre signature."
+}
+
+// handlePublicSigRaster serves stable /{id}/avatar.png, /logo.png, /logo-dark.png and /banner.png
+// URLs referenced by exported e-mail signatures (cache-busted with ?v=).
+func (s *Server) handlePublicSigRaster(w http.ResponseWriter, r *http.Request, c *models.ContactCard) {
+	switch path.Base(r.URL.Path) {
+	case "avatar.png":
+		if c.AvatarPath != nil && *c.AvatarPath != "" {
+			s.serveCardFile(w, r, c, filepath.Base(*c.AvatarPath))
+		} else {
+			s.handleNotFound(w, r)
+		}
+	case "logo.png":
+		brand := s.brandOf(r, c.OrganizationID)
+		if usesBrandLogo(c, brand) && brand.LogoURL != "" {
+			s.serveBrandFileFromURL(w, r, brand.LogoURL)
+			return
+		}
+		if c.LogoPath != nil && *c.LogoPath != "" {
+			s.serveCardFile(w, r, c, filepath.Base(*c.LogoPath))
+		} else {
+			s.handleNotFound(w, r)
+		}
+	case "logo-dark.png":
+		brand := s.brandOf(r, c.OrganizationID)
+		if usesBrandLogo(c, brand) && brand.LogoDarkURL != "" {
+			s.serveBrandFileFromURL(w, r, brand.LogoDarkURL)
+			return
+		}
+		if c.LogoDarkPath != nil && *c.LogoDarkPath != "" {
+			s.serveCardFile(w, r, c, filepath.Base(*c.LogoDarkPath))
+		} else {
+			s.handleNotFound(w, r)
+		}
+	case "banner.png":
+		if c.BannerPath != nil && *c.BannerPath != "" {
+			s.serveCardFile(w, r, c, filepath.Base(*c.BannerPath))
+		} else {
+			s.handleNotFound(w, r)
+		}
+	default:
+		s.handleNotFound(w, r)
+	}
+}
+
+func (s *Server) serveBrandFileFromURL(w http.ResponseWriter, r *http.Request, brandURL string) {
+	file := path.Base(strings.SplitN(brandURL, "?", 2)[0])
+	parts := strings.Split(strings.Trim(strings.TrimSpace(brandURL), "/"), "/")
+	if len(parts) < 3 || parts[0] != "brand" {
+		s.handleNotFound(w, r)
+		return
+	}
+	orgID := parts[1]
+	full := filepath.Join(s.cfg.UploadDir, "brand", orgID, file)
+	st, err := os.Stat(full)
+	if err != nil || !st.Mode().IsRegular() {
+		s.handleNotFound(w, r)
+		return
+	}
+	ct, ok := imageExt[strings.ToLower(filepath.Ext(file))]
+	if !ok || ct == "image/svg+xml" {
+		s.handleNotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	http.ServeFile(w, r, full)
 }
 
 // handleLegacyImage maps historical /{id}/img/... URLs to the imported files.

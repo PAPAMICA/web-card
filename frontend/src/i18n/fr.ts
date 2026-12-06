@@ -699,11 +699,17 @@ const frBase = {
         '3': 'Créez une signature et collez son contenu dans l’éditeur.',
         '4': 'Choisissez-la par défaut pour les nouveaux messages et enregistrez.',
       },
-      apple: {
+      apple_mac: {
         '1': 'Cliquez sur « Copier la signature ».',
-        '2': 'Dans Mail, ouvrez Réglages → Signatures et ajoutez une signature.',
+        '2': 'Dans Mail (macOS), ouvrez Réglages → Signatures et ajoutez une signature.',
         '3': 'Décochez « Toujours utiliser ma police par défaut », puis collez.',
         '4': 'Fermez la fenêtre : la signature est enregistrée.',
+      },
+      apple_ios: {
+        '1': 'Sur l’iPhone, ouvrez le lien « Page publique de la signature » dans Safari (même carte, même réglages).',
+        '2': 'Appuyez longuement sur la signature, touchez Sélectionner tout, puis Copier.',
+        '3': 'Dans Réglages → Apps → Mail → Signature (ou Réglages → Mail → Signature), collez.',
+        '4': 'Si les images manquent, vérifiez que la signature vient bien de la page publique ou d’une copie réussie sur ordinateur.',
       },
     },
   },

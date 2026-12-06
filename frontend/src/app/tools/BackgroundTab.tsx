@@ -34,6 +34,7 @@ function defaults(card: Card): Saved {
     qrLabel: true,
     logoPos: 'tl',
     logoSize: 110,
+    swap_photo_logo: false,
     preset: 'fhd',
     format: 'png',
     mirror: false,
@@ -196,6 +197,9 @@ export function BackgroundTab({ card, onCardChange }: { card: Card; onCardChange
             />
           </Field>
           {o.plate === 'photo' && !card.assets.avatar && <p className="text-xs text-muted">{t('vbg.noPhoto')}</p>}
+          {o.plate !== 'none' && o.logoPos !== 'none' && card.assets.avatar && (card.assets.logo || card.assets.logo_dark) && (
+            <Toggle label={t('vbg.swapPhotoLogo')} hint={t('vbg.swapPhotoLogoHint')} checked={o.swap_photo_logo} onChange={(v) => up({ swap_photo_logo: v })} />
+          )}
           <Field label={t('vbg.fields')}>
             <div className="divide-y divide-line">
               <Toggle label={t('vbg.showName')} checked={o.showName} onChange={(v) => up({ showName: v })} />

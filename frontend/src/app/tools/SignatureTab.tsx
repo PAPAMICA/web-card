@@ -13,6 +13,7 @@ import {
   SIG_FONTS,
   SIG_LAYOUTS,
   SIG_TOGGLES,
+  canSwapPhotoLogo,
   cardEmails,
   cardPhones,
   cardSocials,
@@ -34,7 +35,7 @@ import {
 } from './signatureOptions'
 import './signature.css'
 
-type Client = 'gmail' | 'outlook' | 'apple'
+type Client = 'gmail' | 'outlook' | 'apple_mac' | 'apple_ios'
 
 function Range({ label, value, min, max, onChange }: { label: ReactNode; value: number; min: number; max: number; onChange: (v: number) => void }) {
   return (
@@ -326,6 +327,10 @@ export function SignatureTab({ card }: { card: Card }) {
   const config = useMemo(() => sigConfig(o, card, { phone: (k) => t('signature.phoneKinds.' + k), card: t('signature.cardLabelDefault') }), [o, card, t])
   const cfg = useDebounced(encodeCfg(config), 300)
   const src = `/api/cards/${card.id}/signature${qs({ cfg })}`
+  const publicSigUrl = useMemo(() => {
+    const q = new URLSearchParams({ cfg }).toString()
+    return `${window.location.origin}/${card.public_id}/signature?${q}`
+  }, [cfg, card.public_id])
 
   function pickLayout(layout: SigLayout) {
     setO((x) => {
@@ -421,6 +426,9 @@ export function SignatureTab({ card }: { card: Card }) {
                   <Segmented value={o.logo_tone} onChange={(v) => up({ logo_tone: v })} items={(['auto', 'light', 'dark'] as const).map((id) => ({ id, label: t('signature.logoTones.' + id) }))} />
                 </Field>
               </>
+            )}
+            {canSwapPhotoLogo(card, o) && (
+              <Toggle label={t('signature.swapPhotoLogo')} hint={t('signature.swapPhotoLogoHint')} checked={o.swap_photo_logo} onChange={(v) => up({ swap_photo_logo: v })} />
             )}
           </Group>
           <Group title={t('signature.fields')}>
@@ -519,8 +527,21 @@ export function SignatureTab({ card }: { card: Card }) {
               <IconDownload size={16} />
               .html
             </AButton>
+            <Button
+              variant="ghost"
+              onClick={async () => {
+                if (await copyText(publicSigUrl)) toast(t('common.copied'))
+              }}
+            >
+              <IconCopy size={16} />
+              {t('signature.publicSigUrl')}
+            </Button>
           </div>
           <p className="mt-2 text-xs text-muted">{t('signature.savedDataHint')}</p>
+          <p className="mt-1 text-xs text-muted">{t('signature.publicSigHint')}</p>
+          <p className="mt-3 text-sm font-medium text-ink">{t('signature.selectCopyTitle')}</p>
+          <p className="mt-1 text-xs text-muted">{t('signature.selectCopyHint')}</p>
+          <iframe src={publicSigUrl} title={t('signature.selectCopyTitle')} className="signature-frame mt-2 min-h-[120px] w-full border border-line rounded-lg bg-surface" />
         </Panel>
         <Panel title={t('signature.howto')}>
           <Tabs
@@ -529,7 +550,8 @@ export function SignatureTab({ card }: { card: Card }) {
             items={[
               { id: 'gmail' as const, label: 'Gmail' },
               { id: 'outlook' as const, label: 'Outlook' },
-              { id: 'apple' as const, label: 'Apple Mail' },
+              { id: 'apple_mac' as const, label: 'Mail (Mac)' },
+              { id: 'apple_ios' as const, label: 'Mail (iPhone)' },
             ]}
           />
           <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink">

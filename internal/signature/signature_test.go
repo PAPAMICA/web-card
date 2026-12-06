@@ -154,6 +154,14 @@ func TestPhonesOrderLabelsAndKinds(t *testing.T) {
 	}
 }
 
+func TestSwapPhotoLogoToggle(t *testing.T) {
+	left := Render(sample(), assets, Options{PhotoPos: "left", LogoPos: "right"})
+	swapped := Render(sample(), assets, Options{PhotoPos: "left", LogoPos: "right", SwapPhotoLogo: true})
+	if left == swapped {
+		t.Fatal("swap_photo_logo must change the layout")
+	}
+}
+
 func TestPositionsSwap(t *testing.T) {
 	photo := `assets/avatar.jpg`
 	logo := `assets/logo.png`
