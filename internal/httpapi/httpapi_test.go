@@ -100,6 +100,9 @@ func (e *env) importLegacy() {
 
 type reqOpt func(*http.Request)
 
+// rawJSONBody sends a literal JSON payload (not json.Marshal-wrapped).
+type rawJSONBody string
+
 func withCookie(c *http.Cookie) reqOpt { return func(r *http.Request) { r.AddCookie(c) } }
 func withHeader(k, v string) reqOpt    { return func(r *http.Request) { r.Header.Set(k, v) } }
 
@@ -115,6 +118,9 @@ func (e *env) do(method, path string, body interface{}, opts ...reqOpt) *httptes
 	case *multipartBody:
 		rdr = &b.buf
 		ct = b.ct
+	case rawJSONBody:
+		rdr = strings.NewReader(string(b))
+		ct = "application/json"
 	default:
 		raw, _ := json.Marshal(b)
 		rdr = bytes.NewReader(raw)
@@ -813,7 +819,7 @@ func TestLegacyConvertPreviewRevertAndAdminAuth(t *testing.T) {
 	}
 	before := countUserCards()
 
-	expect(t, e.do("POST", path+"/convert", json.RawMessage(`{`), withCookie(admin)), 400, "malformed convert body")
+	expect(t, e.do("POST", path+"/convert", rawJSONBody(`{`), withCookie(admin)), 400, "malformed convert body")
 	rec := e.do("POST", path+"/convert-preview", nil, withCookie(admin))
 	expect(t, rec, 200, "preview")
 	rec = e.do("POST", path+"/convert", nil, withCookie(admin))
