@@ -131,6 +131,15 @@ func TestVCardFromFlatLegacyFields(t *testing.T) {
 	}
 }
 
+func TestVCardCanonicalCardURL(t *testing.T) {
+	out := carddata.BuildVCard(carddata.Data{"firstname": "Ada", "lastname": "Lovelace"}, carddata.VCardOptions{
+		CardURL: "https://web-card.fr/card/ada-lovelace",
+	})
+	if !strings.Contains(out, "URL:https://web-card.fr/card/ada-lovelace") {
+		t.Fatalf("missing card url in vcard: %s", out)
+	}
+}
+
 func TestSanitizeRejectsDangerousLinks(t *testing.T) {
 	_, err := carddata.Sanitize(carddata.Data{}, carddata.Data{
 		"links": []interface{}{map[string]interface{}{"label": "x", "url": "javascript:alert(1)"}},

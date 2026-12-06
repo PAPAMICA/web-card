@@ -20,6 +20,7 @@ import (
 	"github.com/PAPAMICA/web-card/internal/config"
 	cmw "github.com/PAPAMICA/web-card/internal/middleware"
 	"github.com/PAPAMICA/web-card/internal/models"
+	"github.com/PAPAMICA/web-card/internal/share"
 	"github.com/PAPAMICA/web-card/internal/store"
 )
 
@@ -131,6 +132,8 @@ func (s *Server) Router() http.Handler {
 	r.Get("/card/{slug}/json_data.js", s.withSlug(s.handlePublicJSONData))
 	r.Get("/card/{slug}/vcard.vcf", s.withSlug(s.handlePublicVCard))
 	r.Get("/card/{slug}/embed", s.withSlug(s.handlePublicEmbed))
+	r.Get("/card/{slug}/qr.png", s.withSlug(s.handlePublicQR))
+	r.Get("/card/{slug}/qr.svg", s.withSlug(s.handlePublicQRSVG))
 
 	// Public cards by public ID (UUID, the two legacy 37-char IDs, "template").
 	// chi always prefers the static routes above, and withPublicID rejects
@@ -256,8 +259,29 @@ func (s *Server) rateLimit(r *http.Request, key string, max int, window time.Dur
 }
 
 func (s *Server) cardPublicURL(c *models.ContactCard) string {
-	if c.Slug != nil && *c.Slug != "" {
-		return s.cfg.PublicBaseURL + "/card/" + *c.Slug
+	slug := ""
+	if c.Slug != nil {
+		slug = *c.Slug
 	}
-	return s.cfg.PublicBaseURL + "/" + c.PublicID + "/"
+	return share.CardURL(s.cfg.PublicBaseURL, c.PublicID, slug)
+}
+
+func (s *Server) cardEmbedURL(c *models.ContactCard) string {
+	slug := ""
+	if c.Slug != nil {
+		slug = *c.Slug
+	}
+	return share.EmbedURL(s.cfg.PublicBaseURL, c.PublicID, slug)
+}
+
+func (s *Server) cardVCardURL(c *models.ContactCard) string {
+	slug := ""
+	if c.Slug != nil {
+		slug = *c.Slug
+	}
+	return share.VCardURL(s.cfg.PublicBaseURL, c.PublicID, slug)
+}
+
+func (s *Server) cardPermanentURL(c *models.ContactCard) string {
+	return share.PermanentURL(s.cfg.PublicBaseURL, c.PublicID)
 }

@@ -54,9 +54,9 @@ export function ShareTab({ card, onCardChange }: { card: Card; onCardChange: (c:
       <div className="grid content-start gap-4">
         <Panel title={t('share.links')} description={live ? t('share.linksHint') : t('share.notLive')}>
           <div className="grid gap-3">
-            <CopyField label={t('share.mainUrl')} value={s.url} />
-            {s.url !== s.public_id_url && <CopyField label={t('share.permanentUrl')} value={s.public_id_url} />}
-            <CopyField label={t('share.vcardUrl')} value={s.vcard_url} />
+            <CopyField label={t('share.mainUrl')} value={s.url} breakAll />
+            {s.url !== s.public_id_url && <CopyField label={t('share.permanentUrl')} value={s.public_id_url} breakAll />}
+            <CopyField label={t('share.vcardUrl')} value={s.vcard_url} breakAll />
           </div>
         </Panel>
         <Panel title={t('share.quick')}>

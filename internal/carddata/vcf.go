@@ -17,7 +17,10 @@ type VCardOptions struct {
 	// value is unchanged are written back verbatim and properties the editor does
 	// not model (BDAY, X-…) are preserved.
 	Original []byte
-	Now      time.Time
+	// CardURL is the canonical public page URL (slug when configured). Set only
+	// for non-legacy cards so imported vCards stay byte-identical when pristine.
+	CardURL string
+	Now     time.Time
 }
 
 type genLine struct {
@@ -98,6 +101,9 @@ func BuildVCard(d Data, opt VCardOptions) string {
 	}
 	if w := Str(d, "website"); w != "" {
 		add(genLine{name: "URL", value: vcard.Escape(w), match: textMatch(w)})
+	}
+	if u := strings.TrimSpace(opt.CardURL); u != "" {
+		add(genLine{name: "URL", value: vcard.Escape(u), match: textMatch(u)})
 	}
 	if len(opt.Original) == 0 {
 		for _, l := range Links(d) {

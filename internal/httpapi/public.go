@@ -278,7 +278,11 @@ func (s *Server) vcardBytes(c *models.ContactCard) []byte {
 		photo, _ = vcard.LoadPhoto(*c.AvatarPath)
 	}
 	d := carddata.Normalize(carddata.Parse(c.Data), orig)
-	return []byte(carddata.BuildVCard(d, carddata.VCardOptions{Photo: photo, Original: orig}))
+	opt := carddata.VCardOptions{Photo: photo, Original: orig}
+	if c.Source != models.SourceLegacyImport {
+		opt.CardURL = s.cardPublicURL(c)
+	}
+	return []byte(carddata.BuildVCard(d, opt))
 }
 
 var unsafeFilename = regexp.MustCompile(`[^A-Za-z0-9._-]+`)

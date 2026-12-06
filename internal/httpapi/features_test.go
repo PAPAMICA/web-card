@@ -280,3 +280,55 @@ func TestInvitationMailContent(t *testing.T) {
 		t.Fatalf("English invitation: %s", en.Text())
 	}
 }
+
+func TestCanonicalSlugURLs(t *testing.T) {
+	e := newEnv(t)
+	_, card, as := e.ownedCard("slug@example.com", `{"firstname":"Ada","lastname":"Lovelace","company":"ACME"}`)
+	base := "/api/cards/" + card.ID.String()
+	expect(t, e.do("PUT", base, map[string]interface{}{"slug": "ada-lovelace", "data": map[string]string{"firstname": "Ada"}}, as), 200, "save slug")
+	var view struct {
+		URL string `json:"url"`
+	}
+	decode(t, e.do("GET", base, nil, as), &view)
+	want := e.cfg.PublicBaseURL + "/card/ada-lovelace"
+	if view.URL != want {
+		t.Fatalf("card view url: got %s want %s", view.URL, want)
+	}
+	var share struct {
+		URL         string `json:"url"`
+		PublicIDURL string `json:"public_id_url"`
+		QRURL       string `json:"qr_url"`
+		VCardURL    string `json:"vcard_url"`
+		EmbedURL    string `json:"embed_url"`
+	}
+	decode(t, e.do("GET", base+"/share", nil, as), &share)
+	if share.URL != want || share.QRURL != want+"?src=qr" {
+		t.Fatalf("share urls: %+v", share)
+	}
+	if share.PublicIDURL != e.cfg.PublicBaseURL+"/"+card.PublicID+"/" {
+		t.Fatal("permanent url missing")
+	}
+	if share.VCardURL != want+"/vcard.vcf" || share.EmbedURL != want+"/embed" {
+		t.Fatalf("public paths: vcard=%s embed=%s", share.VCardURL, share.EmbedURL)
+	}
+	expect(t, e.do("GET", base+"/qr.png", nil, as), 200, "api qr")
+	expect(t, e.do("GET", "/card/ada-lovelace", nil), 200, "slug page")
+	expect(t, e.do("GET", "/card/ada-lovelace/embed", nil), 200, "slug embed")
+	expect(t, e.do("GET", "/card/ada-lovelace/vcard.vcf", nil), 200, "slug vcard")
+	expect(t, e.do("GET", "/card/ada-lovelace/qr.png", nil), 200, "slug qr")
+	expect(t, e.do("GET", "/"+card.PublicID+"/", nil), 200, "uuid still works")
+
+	vcf := e.do("GET", "/card/ada-lovelace/vcard.vcf", nil).Body.String()
+	if !strings.Contains(vcf, want) {
+		t.Fatalf("vcard must list canonical card url, got %s", truncate(vcf))
+	}
+
+	e.importLegacy()
+	orig, _ := os.ReadFile(filepath.Join(e.fixture, legacyID, "vcard.vcf"))
+	lc, err := e.st.GetCardByPublicID(context.Background(), legacyID)
+	must(t, err)
+	if got := e.do("GET", "/"+legacyID+"/vcard.vcf", nil).Body.Bytes(); !bytes.Equal(got, orig) {
+		t.Fatal("legacy pristine vcard changed")
+	}
+	_ = lc
+}
