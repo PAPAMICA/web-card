@@ -39,33 +39,78 @@ func PublicURL(publicID, filename string) string {
 // SaveSafeImage decodes the upload, resizes it to maxDim and writes baseName.jpg
 // (opaque images) or baseName.png (images with transparency) into destDir.
 func SaveSafeImage(r io.Reader, destDir, baseName string, maxDim int, maxBytes int64) (string, error) {
+	data, err := readUploadImage(r, maxBytes)
+	if err != nil {
+		return "", err
+	}
+	return encodeSafeImage(data, destDir, baseName, maxDim, false)
+}
+
+// SaveSafeAvatarImage center-crops non-square uploads to 1:1 before resize (safety net).
+func SaveSafeAvatarImage(r io.Reader, destDir, baseName string, maxDim int, maxBytes int64) (string, error) {
+	data, err := readUploadImage(r, maxBytes)
+	if err != nil {
+		return "", err
+	}
+	return encodeSafeImage(data, destDir, baseName, maxDim, true)
+}
+
+func readUploadImage(r io.Reader, maxBytes int64) ([]byte, error) {
 	if maxBytes <= 0 {
 		maxBytes = DefaultMaxBytes
 	}
 	data, err := io.ReadAll(io.LimitReader(r, maxBytes+1))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if int64(len(data)) > maxBytes {
-		return "", fmt.Errorf("fichier trop volumineux (max %d Mo)", maxBytes>>20)
+		return nil, fmt.Errorf("fichier trop volumineux (max %d Mo)", maxBytes>>20)
 	}
 	if len(data) == 0 {
-		return "", fmt.Errorf("fichier vide")
+		return nil, fmt.Errorf("fichier vide")
 	}
 	if !allowedMIME[http.DetectContentType(data)] {
-		return "", fmt.Errorf("format non autorisé (JPEG, PNG, GIF ou WebP)")
+		return nil, fmt.Errorf("format non autorisé (JPEG, PNG, GIF ou WebP)")
 	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		return "", fmt.Errorf("image non décodable")
+		return nil, fmt.Errorf("image non décodable")
 	}
 	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxImageDim || cfg.Height > maxImageDim || cfg.Width*cfg.Height > maxPixels {
-		return "", fmt.Errorf("dimensions de l'image trop grandes")
+		return nil, fmt.Errorf("dimensions de l'image trop grandes")
 	}
+	return data, nil
+}
+
+func encodeSafeImage(data []byte, destDir, baseName string, maxDim int, square bool) (string, error) {
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return "", fmt.Errorf("image non décodable")
 	}
+	if square {
+		img = centerSquareCrop(img)
+	}
+	return writeSafeImage(img, destDir, baseName, maxDim)
+}
+
+func centerSquareCrop(img image.Image) image.Image {
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if w == h {
+		return img
+	}
+	side := w
+	if h < w {
+		side = h
+	}
+	x0 := b.Min.X + (w-side)/2
+	y0 := b.Min.Y + (h-side)/2
+	dst := image.NewRGBA(image.Rect(0, 0, side, side))
+	draw.Draw(dst, dst.Bounds(), img, image.Point{x0, y0}, draw.Src)
+	return dst
+}
+
+func writeSafeImage(img image.Image, destDir, baseName string, maxDim int) (string, error) {
 	img = resize(img, maxDim)
 	if err := os.MkdirAll(destDir, 0o755); err != nil {
 		return "", err

@@ -493,7 +493,12 @@ func (s *Server) handleUploadCardImage(w http.ResponseWriter, r *http.Request) {
 	}
 	defer f.Close()
 	dir := filepath.Join(s.cfg.UploadDir, "cards", c.PublicID)
-	path, err := upload.SaveSafeImage(f, dir, kind, maxDim, s.cfg.MaxUploadBytes)
+	var path string
+	if kind == "avatar" {
+		path, err = upload.SaveSafeAvatarImage(f, dir, kind, maxDim, s.cfg.MaxUploadBytes)
+	} else {
+		path, err = upload.SaveSafeImage(f, dir, kind, maxDim, s.cfg.MaxUploadBytes)
+	}
 	if err != nil {
 		jsonError(w, http.StatusBadRequest, "upload_invalid", err.Error())
 		return
