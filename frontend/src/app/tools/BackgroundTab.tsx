@@ -7,7 +7,7 @@ import { api } from '../../lib/api'
 import { displayName, str } from '../../lib/card'
 import { downloadBlob, useDebounced } from '../../lib/hooks'
 import type { Card } from '../../lib/types'
-import { VBG_FONTS, VBG_PRESETS, VBG_TEMPLATES, loadImage, renderVbg, type LogoPos, type VbgContent, type VbgImages, type VbgOptions, type VbgPreset } from '../../lib/vbg'
+import { VBG_FONTS, VBG_PRESETS, VBG_TEMPLATES, loadImage, normalizeVbgTemplate, renderVbg, type LogoPos, type VbgContent, type VbgImages, type VbgOptions, type VbgPreset } from '../../lib/vbg'
 
 type Saved = VbgOptions & { preset: VbgPreset; format: 'png' | 'jpg'; mirror: boolean }
 
@@ -35,7 +35,9 @@ function defaults(card: Card): Saved {
 }
 
 function fromCard(card: Card): Saved {
-  return { ...defaults(card), ...((card.vbg_options ?? {}) as Partial<Saved>) }
+  const raw = (card.vbg_options ?? {}) as Partial<Saved> & { style?: string }
+  const template = normalizeVbgTemplate(raw.template ?? raw.style)
+  return { ...defaults(card), ...raw, template }
 }
 
 function useImages(card: Card): VbgImages {

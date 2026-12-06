@@ -99,7 +99,7 @@ func TestOptionsApply(t *testing.T) {
 	if strings.Contains(out, "border-radius:50px") {
 		t.Fatal("square photo must not be rounded")
 	}
-	out = Render(sample(), assets, Options{Layout: "classic", Show: all(), Divider: "dashed", DividerColor: "#123456"})
+	out = Render(sample(), assets, Options{Layout: "stacked", Show: all(), Divider: "dashed", DividerColor: "#123456"})
 	if !strings.Contains(out, "dashed #123456") {
 		t.Fatal("divider style not applied")
 	}
@@ -114,6 +114,14 @@ func TestLogoNeverGetsABackground(t *testing.T) {
 				t.Fatalf("%s: logo with a background: %s", l, tag)
 			}
 		}
+	}
+}
+
+func TestLayoutAliasExecutive(t *testing.T) {
+	a := Render(sample(), assets, Options{Layout: "block", Show: all()})
+	b := Render(sample(), assets, Options{Layout: "executive", Show: all()})
+	if a != b {
+		t.Fatal("block must map to executive")
 	}
 }
 

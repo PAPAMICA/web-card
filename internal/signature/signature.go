@@ -14,7 +14,12 @@ import (
 )
 
 // Layouts lists the available designs, in the order shown to the user.
-var Layouts = []string{"classic", "horizontal", "stacked", "compact", "photo-left", "photo-right", "logo-center", "banner", "minimal", "block", "two-column"}
+var Layouts = []string{"classic", "horizontal", "stacked", "compact", "photo-left", "photo-right", "logo-center", "banner", "minimal", "executive", "two-column"}
+
+// layoutAliases maps retired layout ids to their corporate successor.
+var layoutAliases = map[string]string{"block": "executive"}
+
+const labelMuted = "#64748b"
 
 // Fonts are e-mail safe stacks (installed on Windows, macOS, iOS and Android).
 var Fonts = map[string]string{
@@ -102,6 +107,9 @@ func cut(s string, n int) string {
 }
 
 func (o *Options) normalize() {
+	if a, ok := layoutAliases[o.Layout]; ok {
+		o.Layout = a
+	}
 	if !contains(Layouts, o.Layout) {
 		o.Layout = "classic"
 	}
@@ -123,7 +131,7 @@ func (o *Options) normalize() {
 		o.LinkColor = o.Color
 	}
 	if !carddata.ValidHexColor(o.DividerColor) {
-		o.DividerColor = o.Color
+		o.DividerColor = "#e2e8f0"
 	}
 	if !carddata.ValidHexColor(o.Background) {
 		o.Background = ""
@@ -368,7 +376,7 @@ func (r renderer) contacts(textColor string) []contact {
 }
 
 // contactRows renders one contact per line with a coloured initial.
-func (r renderer) contactRows(labelColor, textColor string) string {
+func (r renderer) contactRows(textColor string) string {
 	cs := r.contacts(textColor)
 	if len(cs) == 0 {
 		return ""
@@ -376,8 +384,8 @@ func (r renderer) contactRows(labelColor, textColor string) string {
 	var b strings.Builder
 	b.WriteString(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">`)
 	for _, c := range cs {
-		fmt.Fprintf(&b, `<tr><td valign="top" style="padding:0 6px 2px 0;font-size:%dpx;line-height:%dpx;font-weight:bold;color:%s;">%s</td><td valign="top" style="padding:0 0 2px 0;font-size:%dpx;line-height:%dpx;color:%s;">%s</td></tr>`,
-			r.o.TextSize-1, r.o.TextSize+6, labelColor, c.label, r.o.TextSize-1, r.o.TextSize+6, textColor, c.html)
+		fmt.Fprintf(&b, `<tr><td valign="top" width="16" style="padding:0 8px 4px 0;font-size:%dpx;line-height:%dpx;font-weight:600;color:%s;letter-spacing:0.02em;">%s</td><td valign="top" style="padding:0 0 4px 0;font-size:%dpx;line-height:%dpx;color:%s;">%s</td></tr>`,
+			r.o.TextSize-1, r.o.TextSize+6, labelMuted, c.label, r.o.TextSize-1, r.o.TextSize+6, textColor, c.html)
 	}
 	b.WriteString(`</table>`)
 	return b.String()
@@ -467,8 +475,12 @@ func (r renderer) socials(align string) string {
 			bg, fg, border = "#ffffff", r.o.Color, r.o.Color
 		}
 		fs := s * 9 / 20
-		fmt.Fprintf(&b, `<td style="padding:0 6px 0 0;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td width="%d" height="%d" align="center" valign="middle" bgcolor="%s" style="width:%dpx;height:%dpx;background-color:%s;border:1px solid %s;border-radius:%dpx;font-family:Arial,Helvetica,sans-serif;font-size:%dpx;line-height:%dpx;font-weight:bold;"><a href="%s" target="_blank" title="%s" style="color:%s;text-decoration:none;display:block;">%s</a></td></tr></table></td>`,
-			s, s, bg, s, s, bg, border, s/2, fs, s, esc(it.url), esc(it.name), fg, esc(n.label))
+		rad := s / 4
+		if r.o.SocialStyle == "outline" || r.o.SocialStyle == "mono" {
+			rad = s / 5
+		}
+		fmt.Fprintf(&b, `<td style="padding:0 6px 0 0;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td width="%d" height="%d" align="center" valign="middle" bgcolor="%s" style="width:%dpx;height:%dpx;background-color:%s;border:1px solid %s;border-radius:%dpx;font-family:Arial,Helvetica,sans-serif;font-size:%dpx;line-height:%dpx;font-weight:600;"><a href="%s" target="_blank" title="%s" style="color:%s;text-decoration:none;display:block;">%s</a></td></tr></table></td>`,
+			s, s, bg, s, s, bg, border, rad, fs, s, esc(it.url), esc(it.name), fg, esc(n.label))
 	}
 	b.WriteString(`</tr></table>`)
 	return b.String()
@@ -479,7 +491,7 @@ func (r renderer) button(label, href string) string {
 	if h == "" || label == "" {
 		return ""
 	}
-	return fmt.Sprintf(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center" bgcolor="%s" style="background-color:%s;border-radius:5px;padding:7px 14px;"><a href="%s" target="_blank" style="color:#ffffff;text-decoration:none;font-size:%dpx;line-height:16px;font-weight:bold;font-family:%s;display:inline-block;">%s</a></td></tr></table>`,
+	return fmt.Sprintf(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center" bgcolor="%s" style="background-color:%s;border-radius:4px;padding:8px 16px;"><a href="%s" target="_blank" style="color:#ffffff;text-decoration:none;font-size:%dpx;line-height:18px;font-weight:600;font-family:%s;display:inline-block;letter-spacing:0.01em;">%s</a></td></tr></table>`,
 		r.o.Color, r.o.Color, esc(h), r.o.TextSize-1, r.font, esc(label))
 }
 
@@ -557,7 +569,14 @@ func (r renderer) border(side string, width int) string {
 	if r.o.Divider == "double" {
 		width = 3
 	}
+	if width > 1 && r.o.Divider == "solid" {
+		width = 1
+	}
 	return fmt.Sprintf("border-%s:%dpx %s %s;", side, width, r.o.Divider, r.o.DividerColor)
+}
+
+func (r renderer) accentCell() string {
+	return fmt.Sprintf(`<td width="3" bgcolor="%s" style="width:3px;background-color:%s;font-size:0;line-height:0;">&nbsp;</td>`, r.o.Color, r.o.Color)
 }
 
 func (r renderer) hr() string {
@@ -619,8 +638,8 @@ func Render(d carddata.Data, a Assets, o Options) string {
 			fmt.Fprintf(&b, `<td valign="middle" style="padding-right:%dpx;">%s</td>`, pad, left)
 			cols++
 		}
-		fmt.Fprintf(&b, `<td valign="middle" style="padding-right:%dpx;%s">%s</td>`, pad, r.border("right", 2), r.identity(o.Color, o.TextColor, ""))
-		fmt.Fprintf(&b, `<td valign="middle" style="padding-left:%dpx;">%s%s%s</td>`, pad, r.contactRows(o.Color, o.TextColor), r.socials(""), r.actions(""))
+		fmt.Fprintf(&b, `<td valign="middle" style="padding-right:%dpx;%s">%s</td>`, pad, r.border("right", 1), r.identity(o.Color, o.TextColor, ""))
+		fmt.Fprintf(&b, `<td valign="middle" style="padding-left:%dpx;">%s%s%s</td>`, pad, r.contactRows(o.TextColor), r.socials(""), r.actions(""))
 		if qr != "" {
 			fmt.Fprintf(&b, `<td valign="middle" style="padding-left:%dpx;">%s</td>`, pad, qr)
 			cols++
@@ -649,32 +668,36 @@ func Render(d carddata.Data, a Assets, o Options) string {
 		if s := spacedRow(photo, logo, qr); s != "" {
 			fmt.Fprintf(&b, `<tr><td style="padding-top:%dpx;">%s</td></tr>`, r.gap, s)
 		}
-	case "photo-left", "photo-right":
-		img := photo
-		if img == "" {
-			img = logo
-		}
-		cell := func() {
-			if img != "" {
-				side := "right"
-				if o.Layout == "photo-right" {
-					side = "left"
-				}
-				fmt.Fprintf(&b, `<td valign="top" style="padding-%s:%dpx;">%s</td>`, side, pad, img)
-				cols++
-			}
-		}
+	case "photo-left":
 		b.WriteString(`<tr>`)
-		if o.Layout == "photo-left" {
-			cell()
+		if photo != "" {
+			fmt.Fprintf(&b, `<td valign="top" style="padding-right:%dpx;">%s</td>`, pad, photo)
+			cols++
 		}
 		extraLogo := ""
 		if photo != "" && logo != "" {
 			extraLogo = fmt.Sprintf(`<div style="padding-top:%dpx;">%s</div>`, r.gap+2, logo)
+		} else if photo == "" && logo != "" {
+			extraLogo = logo
 		}
-		fmt.Fprintf(&b, `<td valign="top">%s<div style="padding-top:%dpx;">%s</div>%s%s%s</td>`, r.identity(o.Color, o.TextColor, ""), r.gap, r.contactRows(o.Color, o.TextColor), r.socials(""), r.actions(""), extraLogo)
-		if o.Layout == "photo-right" {
-			cell()
+		fmt.Fprintf(&b, `<td valign="top"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>%s<td style="padding-left:%dpx;">%s<div style="padding-top:%dpx;">%s</div>%s%s%s</td></tr></table></td>`,
+			r.accentCell(), pad-2, r.identity(o.Color, o.TextColor, ""), r.gap, r.contactRows(o.TextColor), r.socials(""), r.actions(""), extraLogo)
+		if qr != "" {
+			fmt.Fprintf(&b, `<td valign="top" style="padding-left:%dpx;">%s</td>`, pad, qr)
+			cols++
+		}
+		b.WriteString(`</tr>`)
+	case "photo-right":
+		b.WriteString(`<tr>`)
+		fmt.Fprintf(&b, `<td valign="top"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>%s<td style="padding-left:%dpx;">%s<div style="padding-top:%dpx;">%s</div>%s%s</td></tr></table></td>`,
+			r.accentCell(), pad-2, r.identity(o.Color, o.TextColor, ""), r.gap, r.contactRows(o.TextColor), r.socials(""), r.actions(""))
+		if photo != "" {
+			fmt.Fprintf(&b, `<td valign="top" style="padding-left:%dpx;">%s</td>`, pad, photo)
+			cols++
+		}
+		if logo != "" {
+			fmt.Fprintf(&b, `<td valign="middle" style="padding-left:%dpx;text-align:right;">%s</td>`, pad, logo)
+			cols++
 		}
 		if qr != "" {
 			fmt.Fprintf(&b, `<td valign="top" style="padding-left:%dpx;">%s</td>`, pad, qr)
@@ -685,7 +708,7 @@ func Render(d carddata.Data, a Assets, o Options) string {
 		if logo != "" {
 			fmt.Fprintf(&b, `<tr><td align="center" style="padding-bottom:%dpx;">%s</td></tr>`, r.gap+4, logo)
 		}
-		fmt.Fprintf(&b, `<tr><td align="center" style="padding-bottom:%dpx;%s">%s</td></tr>`, r.gap, r.border("bottom", 2)+"padding-bottom:"+fmt.Sprint(r.gap+2)+"px;", r.identity(o.Color, o.TextColor, "center"))
+		fmt.Fprintf(&b, `<tr><td align="center" style="padding-bottom:%dpx;%s">%s</td></tr>`, r.gap, r.border("bottom", 1)+"padding-bottom:"+fmt.Sprint(r.gap+4)+"px;", r.identity(o.Color, o.TextColor, "center"))
 		fmt.Fprintf(&b, `<tr><td align="center" style="padding-top:%dpx;">%s%s%s</td></tr>`, r.gap, r.contactInline(o.TextColor, "center"), r.socials("center"), r.actions("center"))
 		if s := centerImgs(photo, qr); s != "" {
 			fmt.Fprintf(&b, `<tr><td align="center" style="padding-top:%dpx;">%s</td></tr>`, r.gap, s)
@@ -696,7 +719,7 @@ func Render(d carddata.Data, a Assets, o Options) string {
 			fmt.Fprintf(&b, `<td valign="top" style="padding-right:%dpx;">%s</td>`, pad, photo)
 			cols++
 		}
-		fmt.Fprintf(&b, `<td valign="top" style="%spadding-left:%dpx;">%s<div style="padding-top:%dpx;">%s</div>%s%s</td>`, r.border("left", 3), pad-4, r.identity(o.Color, o.TextColor, ""), r.gap, r.contactRows(o.Color, o.TextColor), r.socials(""), r.actions(""))
+		fmt.Fprintf(&b, `<td valign="top"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>%s<td style="padding-left:%dpx;">%s<div style="padding-top:%dpx;">%s</div>%s%s</td></tr></table></td>`, r.accentCell(), pad-4, r.identity(o.Color, o.TextColor, ""), r.gap, r.contactRows(o.TextColor), r.socials(""), r.actions(""))
 		if s := spaced(r.gap, logo, qr); s != "" {
 			fmt.Fprintf(&b, `<td valign="top" style="padding-left:%dpx;">%s</td>`, pad, s)
 			cols++
@@ -723,13 +746,12 @@ func Render(d carddata.Data, a Assets, o Options) string {
 		if s := spacedRow(logo, qr); s != "" {
 			fmt.Fprintf(&b, `<tr><td style="padding-top:%dpx;">%s</td></tr>`, r.gap, s)
 		}
-	case "block":
-		// Bold colour block: name and photo on the primary colour, details on white.
+	case "executive":
 		b.WriteString(`<tr>`)
-		fmt.Fprintf(&b, `<td valign="middle" bgcolor="%s" style="background-color:%s;padding:%dpx %dpx;border-radius:8px 0 0 8px;">%s%s</td>`,
-			o.Color, o.Color, pad, pad+2, centerImgs(photo), r.identity("#ffffff", "#ffffff", ""))
-		fmt.Fprintf(&b, `<td valign="middle" style="padding:%dpx %dpx;%s">%s%s%s%s</td>`, pad, pad+2, "border-top:1px solid #e5e7eb;border-right:1px solid #e5e7eb;border-bottom:1px solid #e5e7eb;border-radius:0 8px 8px 0;",
-			r.contactRows(o.Color, o.TextColor), r.socials(""), r.actions(""), wrapPad(r.gap, spaced(r.gap, logo, qr)))
+		fmt.Fprintf(&b, `<td valign="middle" bgcolor="%s" style="background-color:%s;padding:%dpx %dpx;">%s%s</td>`,
+			o.Color, o.Color, pad+4, pad+6, centerImgs(photo), r.identity("#ffffff", "#e2e8f0", ""))
+		fmt.Fprintf(&b, `<td valign="middle" style="padding:%dpx %dpx;border-top:1px solid #e5e7eb;border-right:1px solid #e5e7eb;border-bottom:1px solid #e5e7eb;">%s%s%s%s</td>`,
+			pad+4, pad+6, r.contactRows(o.TextColor), r.socials(""), r.actions(""), wrapPad(r.gap, spaced(r.gap, logo, qr)))
 		b.WriteString(`</tr>`)
 		cols = 2
 	case "two-column":
@@ -740,7 +762,7 @@ func Render(d carddata.Data, a Assets, o Options) string {
 		col := func(list []contact) string {
 			var s strings.Builder
 			for _, c := range list {
-				fmt.Fprintf(&s, `<p style="margin:0 0 2px 0;font-size:%dpx;line-height:%dpx;"><span style="color:%s;font-weight:bold;">%s</span>&nbsp; %s</p>`, o.TextSize-1, o.TextSize+6, o.Color, c.label, c.html)
+				fmt.Fprintf(&s, `<p style="margin:0 0 4px 0;font-size:%dpx;line-height:%dpx;"><span style="color:%s;font-weight:600;">%s</span>&nbsp; %s</p>`, o.TextSize-1, o.TextSize+6, labelMuted, c.label, c.html)
 			}
 			return s.String()
 		}
@@ -755,10 +777,11 @@ func Render(d carddata.Data, a Assets, o Options) string {
 	default: // classic
 		b.WriteString(`<tr>`)
 		if left := spaced(r.gap+2, photo, logo); left != "" {
-			fmt.Fprintf(&b, `<td valign="top" style="padding-right:%dpx;">%s</td>`, pad-2, left)
+			fmt.Fprintf(&b, `<td valign="top" style="padding-right:%dpx;">%s</td>`, pad, left)
 			cols++
 		}
-		fmt.Fprintf(&b, `<td valign="top" style="%spadding-left:%dpx;">%s<div style="padding-top:%dpx;">%s</div>%s%s</td>`, r.border("left", 3), pad-2, r.identity(o.Color, o.TextColor, ""), r.gap, r.contactRows(o.Color, o.TextColor), r.socials(""), r.actions(""))
+		fmt.Fprintf(&b, `<td valign="top"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>%s<td style="padding-left:%dpx;">%s<div style="padding-top:%dpx;">%s</div>%s%s</td></tr></table></td>`,
+			r.accentCell(), pad, r.identity(o.Color, o.TextColor, ""), r.gap, r.contactRows(o.TextColor), r.socials(""), r.actions(""))
 		if qr != "" {
 			fmt.Fprintf(&b, `<td valign="top" style="padding-left:%dpx;">%s</td>`, pad, qr)
 			cols++

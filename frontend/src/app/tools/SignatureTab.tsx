@@ -6,7 +6,7 @@ import { api, qs } from '../../lib/api'
 import { copyText, useDebounced } from '../../lib/hooks'
 import type { Card } from '../../lib/types'
 
-export const SIG_LAYOUTS = ['classic', 'horizontal', 'stacked', 'compact', 'photo-left', 'photo-right', 'logo-center', 'banner', 'minimal', 'block', 'two-column'] as const
+export const SIG_LAYOUTS = ['classic', 'horizontal', 'stacked', 'compact', 'photo-left', 'photo-right', 'logo-center', 'banner', 'minimal', 'executive', 'two-column'] as const
 const SIG_FONTS = ['arial', 'helvetica', 'verdana', 'tahoma', 'trebuchet', 'segoe', 'georgia', 'times', 'garamond', 'courier'] as const
 const FIELDS = ['photo', 'logo', 'job', 'company', 'phone', 'mobile', 'email', 'website', 'address', 'socials', 'qr', 'card', 'vcard', 'wallet'] as const
 type Field = (typeof FIELDS)[number]
@@ -52,8 +52,8 @@ function defaults(card: Card): SigOptions {
     color: card.color1,
     text: '#1f2937',
     link: card.accent_color || card.color1,
-    divider_color: card.color2 || card.color1,
-    social_style: 'color',
+    divider_color: '#e2e8f0',
+    social_style: 'outline',
     social_size: 22,
     divider: 'solid',
     spacing: 'normal',
@@ -71,7 +71,8 @@ function load(card: Card): SigOptions {
   try {
     const raw = localStorage.getItem('wc_sig_' + card.id)
     if (raw) {
-      const v = JSON.parse(raw) as Partial<SigOptions>
+      const v = JSON.parse(raw) as Partial<SigOptions> & { layout?: string }
+      if ((v.layout as string | undefined) === 'block') v.layout = 'executive'
       return { ...d, ...v, show: { ...d.show, ...(v.show ?? {}) } }
     }
   } catch {
