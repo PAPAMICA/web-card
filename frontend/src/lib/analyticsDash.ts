@@ -23,6 +23,16 @@ export function trendPct(current: number, previous: number): number | null {
   return ((current - previous) / previous) * 100
 }
 
+export type Trend = { dir: 'up' | 'down' | 'flat'; pct: number | null }
+
+/** Direction of change between two windows; |Δ| under 1 % counts as stable, pct is null when there is no baseline. */
+export function trendOf(current: number, previous: number): Trend {
+  if (previous === 0) return current > 0 ? { dir: 'up', pct: null } : { dir: 'flat', pct: 0 }
+  const pct = ((current - previous) / previous) * 100
+  if (Math.abs(pct) < 1) return { dir: 'flat', pct: 0 }
+  return { dir: pct > 0 ? 'up' : 'down', pct }
+}
+
 /** Normalized heights 0–1 for sparklines (length capped). */
 export function sparklineValues(points: DailyPoint[], field: 'views' | 'saves' | 'leads', maxLen = 30): number[] {
   const slice = lastNDays(points, maxLen)

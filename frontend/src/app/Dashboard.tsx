@@ -1,31 +1,63 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { IconArrowRight, IconCard, IconChart, IconImage, IconInbox, IconPlus, IconQr, IconSignature, IconUsers } from '../components/icons'
-import { Button, EmptyState, ErrorBox, Loading, Panel, Select, StatCard, cx } from '../components/ui'
+import { IconArrowRight, IconCard, IconChart, IconDownload, IconEye, IconImage, IconInbox, IconPlus, IconQr, IconSignature, IconUsers } from '../components/icons'
+import { Button, ErrorBox, Spinner } from '../components/ui'
 import { api } from '../lib/api'
 import { canManageOrg, useAuth } from '../lib/auth'
-import { compareWindows, sparklineValues, sumDaily, trendPct } from '../lib/analyticsDash'
+import { compareWindows, sparklineValues, sumDaily, trendOf } from '../lib/analyticsDash'
+import { displayName, str } from '../lib/card'
 import { useAsync, useDocumentTitle } from '../lib/hooks'
 import { formatDate, formatNumber } from '../lib/site'
-import { userGreetingFirst } from '../lib/user'
+import { dashboardGreetingName } from '../lib/user'
 import type { Analytics, Card, Contact } from '../lib/types'
-import { CardTile } from './CardTile'
+import { cardStatus } from './CardTile'
 import { NewCardModal } from './CardsList'
+import { CardPreview, NewCardTile } from './dashboard/CardPreview'
+import { GettingStarted } from './dashboard/GettingStarted'
+import { AreaSparkline, KpiTile, TrendBadge } from './dashboard/KpiTile'
+import './dashboard/dashboard.css'
 
 const TOOL_IDS = ['share', 'signature', 'backgrounds', 'analytics'] as const
 const TOOL_ICONS = { share: IconQr, signature: IconSignature, backgrounds: IconImage, analytics: IconChart } as const
+const MAX_PREVIEWS = 5
 
-function DashboardTrend({ pct }: { pct: number | null }) {
-  const { t } = useTranslation()
-  if (pct === null) return <span className="text-muted">{t('dashboard.trendNone')}</span>
-  const up = pct >= 0
-  const sign = up ? '+' : '−'
+function DashPanel({ title, description, actions, children, className }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <span className={cx(up ? 'stat-trend-up' : 'stat-trend-down')}>
-      {t('dashboard.trend', { sign, pct: String(Math.abs(Math.round(pct))) })}
-    </span>
+    <section className={className ? `dash-panel ${className}` : 'dash-panel'}>
+      <header className="dash-panel-head">
+        <div className="min-w-0">
+          <h2 className="dash-panel-title">{title}</h2>
+          {description && <p className="dash-panel-desc">{description}</p>}
+        </div>
+        {actions && <div className="dash-panel-actions">{actions}</div>}
+      </header>
+      {children}
+    </section>
   )
+}
+
+function DashEmpty({ icon, title, text, action }: { icon: ReactNode; title: ReactNode; text: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="dash-empty">
+      <span className="dash-empty-icon">{icon}</span>
+      <div className="min-w-0">
+        <p className="dash-empty-title">{title}</p>
+        <p className="dash-empty-text">{text}</p>
+        {action && <div className="mt-3">{action}</div>}
+      </div>
+    </div>
+  )
+}
+
+function leadInitials(l: Contact): string {
+  const src = (l.data.name || l.data.email || '?').trim()
+  const parts = src.split(/[\s@._-]+/).filter(Boolean)
+  return ((parts[0]?.[0] ?? '?') + (parts[1]?.[0] ?? '')).toUpperCase()
+}
+
+function cardOptionLabel(c: Card): string {
+  return c.label || displayName(c.data) || c.public_id
 }
 
 export default function Dashboard() {
@@ -38,201 +70,247 @@ export default function Dashboard() {
   const stats = useAsync(() => (org ? api.get<{ summary: Analytics }>(`/orgs/${org.id}/analytics?days=60`) : Promise.resolve(null)), [org?.id])
   const leads = useAsync(() => (org ? api.get<Contact[]>(`/orgs/${org.id}/contacts`) : Promise.resolve([] as Contact[])), [org?.id])
 
-  const firstName = me ? userGreetingFirst(me.user) : ''
-  const myCards = (cards.data ?? []).filter((c) => !org || c.organization_id === org.id)
-  const toolCard = myCards.find((c) => c.id === toolCardId) ?? myCards[0]
+  const myCards = useMemo(() => (cards.data ?? []).filter((c) => !c.deleted_at && (!org || c.organization_id === org.id)), [cards.data, org])
+  const ownCards = myCards.filter((c) => me && c.owner_user_id === me.user.id)
+  const primary = ownCards[0] ?? myCards[0]
+  const toolCard = myCards.find((c) => c.id === toolCardId) ?? primary
+  const greetName = dashboardGreetingName(me?.user, { cardFirstNames: ownCards.map((c) => str(c.data.firstname)), orgName: org?.name })
+  const liveCount = myCards.filter((c) => cardStatus(c) === 'live').length
+
   const daily = stats.data?.summary.daily
-  const { current: cur30, previous: prev30 } = useMemo(() => compareWindows(daily ?? [], 30), [daily])
-  const sViews = sumDaily(cur30, 'views')
-  const sSaves = sumDaily(cur30, 'saves')
-  const sLeads = sumDaily(cur30, 'leads')
+  const { current, previous } = useMemo(() => compareWindows(daily ?? [], 30), [daily])
   const n = (v: number) => formatNumber(v, i18n.language)
+  const leadList = leads.data ?? []
+
+  function metric(field: 'views' | 'saves' | 'leads', label: string, icon: ReactNode) {
+    const cur = sumDaily(current, field)
+    const ready = Boolean(stats.data)
+    return (
+      <KpiTile
+        label={label}
+        icon={icon}
+        value={ready ? n(cur) : <span className="dash-skeleton" />}
+        meta={ready ? <TrendBadge trend={trendOf(cur, sumDaily(previous, field))} current={cur} /> : null}
+        chart={ready ? <AreaSparkline values={sparklineValues(current, field)} /> : null}
+      />
+    )
+  }
 
   return (
-    <>
-      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="page-title">{firstName ? t('dashboard.hello', { name: firstName }) : t('dashboard.welcome')}</h1>
+    <div className="dash">
+      <header className="dash-hero">
+        <div className="min-w-0">
+          <h1 className="page-title">{greetName ? t('dashboard.hello', { name: greetName }) : t('dashboard.helloNeutral')}</h1>
           <p className="page-desc">{org ? t('dashboard.subtitle', { org: org.name }) : t('dashboard.noOrg')}</p>
         </div>
         {org && (
-          <Button onClick={() => setNewOpen(true)}>
-            <IconPlus size={16} />
-            {t('cards.new')}
-          </Button>
+          <div className="dash-hero-actions">
+            <Link to="/app/analytics" className="btn btn-secondary btn-md">
+              <IconChart size={16} />
+              {t('dashboard.viewStats')}
+            </Link>
+            <Button onClick={() => setNewOpen(true)}>
+              <IconPlus size={16} />
+              {t('cards.new')}
+            </Button>
+          </div>
         )}
-      </div>
+      </header>
 
       {org && (
-        <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard label={t('dashboard.cards')} value={cards.data ? n(myCards.length) : '…'} icon={<IconCard size={18} />} hint={t('dashboard.cardsHint')} />
-          <StatCard
-            label={t('dashboard.views30')}
-            value={stats.data ? n(sViews) : '…'}
-            icon={<IconChart size={18} />}
-            trend={<DashboardTrend pct={trendPct(sViews, sumDaily(prev30, 'views'))} />}
-            sparkline={stats.data ? sparklineValues(cur30, 'views') : undefined}
-          />
-          <StatCard
-            label={t('dashboard.saves30')}
-            value={stats.data ? n(sSaves) : '…'}
-            icon={<IconArrowRight size={18} />}
-            trend={<DashboardTrend pct={trendPct(sSaves, sumDaily(prev30, 'saves'))} />}
-            sparkline={stats.data ? sparklineValues(cur30, 'saves') : undefined}
-          />
-          <StatCard
-            label={t('dashboard.leads30')}
-            value={stats.data ? n(sLeads) : '…'}
-            icon={<IconInbox size={18} />}
-            trend={<DashboardTrend pct={trendPct(sLeads, sumDaily(prev30, 'leads'))} />}
-            sparkline={stats.data ? sparklineValues(cur30, 'leads') : undefined}
-          />
-        </div>
+        <section aria-labelledby="dash-activity" className="dash-section">
+          <div className="dash-section-head">
+            <h2 id="dash-activity" className="dash-section-title">
+              {t('dashboard.activity')}
+            </h2>
+            <span className="dash-section-period">{t('dashboard.activityPeriod')}</span>
+          </div>
+          <div className="dash-kpis">
+            <KpiTile
+              label={t('dashboard.kpi.cards')}
+              icon={<IconCard size={16} />}
+              value={cards.data ? n(myCards.length) : <span className="dash-skeleton" />}
+              meta={
+                cards.data ? (
+                  <span className="dash-kpi-note">
+                    <span className="dash-dot dash-dot-live" aria-hidden="true" />
+                    {t('dashboard.cardsLive', { count: liveCount })}
+                    {myCards.length > liveCount && <> · {t('dashboard.cardsHidden', { count: myCards.length - liveCount })}</>}
+                  </span>
+                ) : null
+              }
+              chart={
+                cards.data && myCards.length > 0 ? (
+                  <div className="dash-kpi-bar" role="presentation">
+                    {myCards.slice(0, 24).map((c) => (
+                      <span key={c.id} className={cardStatus(c) === 'live' ? 'dash-kpi-bar-seg dash-kpi-bar-live' : 'dash-kpi-bar-seg'} />
+                    ))}
+                  </div>
+                ) : null
+              }
+            />
+            {metric('views', t('dashboard.kpi.views'), <IconEye size={16} />)}
+            {metric('saves', t('dashboard.kpi.saves'), <IconDownload size={16} />)}
+            {metric('leads', t('dashboard.kpi.leads'), <IconInbox size={16} />)}
+          </div>
+          <ErrorBox error={stats.error} onRetry={stats.reload} />
+        </section>
       )}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]">
-        <div className="grid content-start gap-6">
-          <Panel
-            title={t('dashboard.myCards')}
+      <div className="dash-layout">
+        <div className="dash-main">
+          <DashPanel
+            title={
+              <>
+                {t('dashboard.myCards')}
+                {myCards.length > 0 && <span className="dash-count">{myCards.length}</span>}
+              </>
+            }
             actions={
               myCards.length > 0 && (
-                <Link to="/app/cards" className="text-sm font-medium text-brand-700 hover:underline">
+                <Link to="/app/cards" className="dash-link">
                   {t('dashboard.seeAll')}
+                  <IconArrowRight size={14} />
                 </Link>
               )
             }
           >
             <ErrorBox error={cards.error} onRetry={cards.reload} />
             {cards.loading ? (
-              <Loading />
-            ) : myCards.length === 0 ? (
-              <EmptyState
-                icon={<IconCard />}
-                title={org ? t('cards.empty') : t('cards.noOrg')}
-                description={org ? t('cards.emptyText') : t('cards.noOrgText')}
-                action={
-                  org && (
-                    <Button onClick={() => setNewOpen(true)}>
-                      <IconPlus size={16} />
-                      {t('cards.new')}
-                    </Button>
-                  )
-                }
-              />
+              <div className="dash-loading">
+                <Spinner />
+              </div>
+            ) : myCards.length === 0 && !org ? (
+              <DashEmpty icon={<IconCard size={20} />} title={t('cards.noOrg')} text={t('cards.noOrgText')} />
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {myCards.slice(0, 6).map((c) => (
-                  <CardTile key={c.id} card={c} to={`/app/cards/${c.id}`} quickActions />
+              <div className="dash-cards">
+                {myCards.slice(0, MAX_PREVIEWS).map((c) => (
+                  <CardPreview key={c.id} card={c} />
                 ))}
+                {org && <NewCardTile onClick={() => setNewOpen(true)} />}
               </div>
             )}
-          </Panel>
+          </DashPanel>
 
           {toolCard && (
-            <Panel title={t('dashboard.tools')} description={myCards.length > 1 ? t('dashboard.toolsHintPick') : t('dashboard.toolsHint')}>
-              {myCards.length > 1 && (
-                <div className="mb-4 max-w-md">
-                  <Select
-                    label={t('dashboard.toolsCard')}
-                    value={toolCard.id}
-                    onChange={(e) => setToolCardId(e.target.value)}
-                    options={myCards.map((c) => ({
-                      value: c.id,
-                      label: c.label || [c.data.firstname, c.data.lastname].filter(Boolean).join(' ') || c.public_id,
-                    }))}
-                  />
-                </div>
-              )}
-              <div className="grid gap-3 sm:grid-cols-2">
+            <DashPanel
+              title={t('dashboard.tools')}
+              description={myCards.length > 1 ? t('dashboard.toolsHintPick') : t('dashboard.toolsHint')}
+              actions={
+                myCards.length > 1 && (
+                  <select className="input select dash-select" aria-label={t('dashboard.toolsCard')} value={toolCard.id} onChange={(e) => setToolCardId(e.target.value)}>
+                    {myCards.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {cardOptionLabel(c)}
+                      </option>
+                    ))}
+                  </select>
+                )
+              }
+            >
+              <div className="dash-tools">
                 {TOOL_IDS.map((id) => {
                   const Icon = TOOL_ICONS[id]
                   return (
-                    <Link key={id} to={`/app/cards/${toolCard.id}/${id}`} className="tool-tile">
-                      <span className="tool-tile-icon">
-                        <Icon size={22} />
+                    <Link key={id} to={`/app/cards/${toolCard.id}/${id}`} className="dash-tool">
+                      <span className="dash-tool-icon">
+                        <Icon size={20} />
                       </span>
-                      <span className="min-w-0">
-                        <span className="block font-medium text-ink">{t('dashboard.toolsItems.' + id + '.title')}</span>
-                        <span className="mt-0.5 block text-sm text-muted">{t('dashboard.toolsItems.' + id + '.desc')}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="dash-tool-title">{t('dashboard.toolsItems.' + id + '.title')}</span>
+                        <span className="dash-tool-desc">{t('dashboard.toolsItems.' + id + '.desc')}</span>
                       </span>
+                      <IconArrowRight size={16} className="dash-tool-arrow" />
                     </Link>
                   )
                 })}
               </div>
-            </Panel>
+            </DashPanel>
           )}
         </div>
 
-        <div className="grid content-start gap-6">
-          <Panel
-            title={t('dashboard.recentLeads')}
-            actions={
-              (leads.data ?? []).length > 0 && (
-                <Link to="/app/leads" className="text-sm font-medium text-brand-700 hover:underline">
-                  {t('dashboard.seeAll')}
-                </Link>
-              )
-            }
-          >
-            {leads.loading ? (
-              <Loading />
-            ) : (leads.data ?? []).length === 0 ? (
-              <EmptyState
-                icon={<IconInbox />}
-                title={t('dashboard.noLeadsTitle')}
-                description={t('dashboard.noLeadsText')}
-                action={
-                  toolCard ? (
-                    <Link to={`/app/cards/${toolCard.id}/share`} className="btn btn-secondary btn-sm">
-                      <IconQr size={16} />
-                      {t('dashboard.noLeadsCta')}
-                    </Link>
-                  ) : org ? (
-                    <Button size="sm" onClick={() => setNewOpen(true)}>
-                      <IconPlus size={16} />
-                      {t('cards.new')}
-                    </Button>
-                  ) : null
-                }
-              />
-            ) : (
-              <ul className="divide-y divide-line">
-                {(leads.data ?? []).slice(0, 5).map((l) => (
-                  <li key={l.id} className="py-2.5">
-                    <p className="truncate text-sm font-medium">{l.data.name || l.data.email || '—'}</p>
-                    <p className="truncate text-xs text-muted">
-                      {[l.data.company, l.card_name, formatDate(l.created_at, i18n.language)].filter(Boolean).join(' · ')}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Panel>
+        <aside className="dash-side">
+          {primary && <GettingStarted card={primary} />}
+
+          {org && (
+            <DashPanel
+              title={t('dashboard.recentLeads')}
+              actions={
+                leadList.length > 0 && (
+                  <Link to="/app/leads" className="dash-link">
+                    {t('dashboard.seeAll')}
+                    <IconArrowRight size={14} />
+                  </Link>
+                )
+              }
+            >
+              <ErrorBox error={leads.error} onRetry={leads.reload} />
+              {leads.loading ? (
+                <div className="dash-loading">
+                  <Spinner />
+                </div>
+              ) : leadList.length === 0 ? (
+                <DashEmpty
+                  icon={<IconInbox size={20} />}
+                  title={t('dashboard.noLeadsTitle')}
+                  text={t('dashboard.noLeadsText')}
+                  action={
+                    toolCard && (
+                      <Link to={`/app/cards/${toolCard.id}/share`} className="btn btn-secondary btn-sm">
+                        <IconQr size={14} />
+                        {t('dashboard.noLeadsCta')}
+                      </Link>
+                    )
+                  }
+                />
+              ) : (
+                <ul className="dash-leads">
+                  {leadList.slice(0, 5).map((l) => (
+                    <li key={l.id}>
+                      <Link to="/app/leads" className="dash-lead">
+                        <span className="dash-lead-avatar" aria-hidden="true">
+                          {leadInitials(l)}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="dash-lead-name">{l.data.name || l.data.email || '—'}</span>
+                          <span className="dash-lead-sub">{[l.data.company, l.card_name].filter(Boolean).join(' · ') || l.data.email || '—'}</span>
+                        </span>
+                        <time className="dash-lead-date" dateTime={l.created_at}>
+                          {formatDate(l.created_at, i18n.language)}
+                        </time>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </DashPanel>
+          )}
+
           {org && canManageOrg(org, me?.user) && (
-            <Panel title={t('dashboard.team')} description={t('dashboard.teamHint', { count: org.member_count })}>
+            <DashPanel title={t('dashboard.team')} description={t('dashboard.teamHint', { count: org.member_count })}>
               {org.member_count <= 1 ? (
-                <EmptyState
-                  icon={<IconUsers size={28} />}
+                <DashEmpty
+                  icon={<IconUsers size={20} />}
                   title={t('dashboard.teamEmptyTitle')}
-                  description={t('dashboard.teamEmptyText')}
+                  text={t('dashboard.teamEmptyText')}
                   action={
                     <Link to="/app/organization" className="btn btn-primary btn-sm">
-                      <IconUsers size={16} />
+                      <IconUsers size={14} />
                       {t('dashboard.teamEmptyCta')}
                     </Link>
                   }
                 />
               ) : (
                 <Link to="/app/organization" className="btn btn-secondary btn-sm">
-                  <IconUsers size={16} />
+                  <IconUsers size={14} />
                   {t('dashboard.manageTeam')}
                 </Link>
               )}
-            </Panel>
+            </DashPanel>
           )}
-        </div>
+        </aside>
       </div>
       <NewCardModal open={newOpen} onClose={() => setNewOpen(false)} />
-    </>
+    </div>
   )
 }
