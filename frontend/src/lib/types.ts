@@ -69,7 +69,7 @@ export type CardData = {
   [key: string]: unknown
 }
 
-export type CardAssets = { avatar: string; welcome: string; logo: string; banner: string }
+export type CardAssets = { avatar: string; welcome: string; logo: string; logo_dark?: string; banner: string }
 
 export type WalletStyle = {
   theme: 'classic' | 'modern' | 'minimal' | 'dark'
@@ -86,6 +86,7 @@ export type Brand = {
   company?: string
   website?: string
   logo_url?: string
+  logo_dark_url?: string
   legal_footer?: string
   lock_theme?: boolean
   lock_colors?: boolean
@@ -108,6 +109,11 @@ export type Card = {
   color_mode: 'light' | 'dark' | 'auto'
   color1: string
   color2: string
+  accent_color: string
+  qr_style: Partial<QrStyle>
+  vbg_options?: Record<string, unknown>
+  design_id?: string
+  design_name?: string
   data: CardData
   wallet: WalletStyle
   profile: 'personal' | 'professional'
@@ -135,6 +141,7 @@ export type PublicCard = {
   color_mode: string
   color1: string
   color2: string
+  accent_color?: string
   font_family: string
   profile: string
   video_url?: string
@@ -167,6 +174,52 @@ export type Invitation = {
   created_by: string
   created_at: string
   status: 'pending' | 'accepted' | 'revoked' | 'expired'
+  locale: 'fr' | 'en'
+  cards: { id: string; public_id: string; label: string }[]
+}
+
+export type QrStyle = {
+  dots: 'square' | 'rounded' | 'dots' | 'classy' | 'classy-rounded' | 'extra-rounded'
+  corners: 'square' | 'extra-rounded' | 'dot'
+  cornerDots: 'square' | 'dot'
+  color: string
+  color2: string
+  gradient: 'none' | 'linear' | 'radial'
+  eyeFrame: string
+  eyeCenter: string
+  background: string
+  transparent: boolean
+  margin: number
+  logo: 'none' | 'logo' | 'avatar'
+}
+
+export type Design = {
+  id: string
+  name: string
+  theme: string
+  color_mode: 'light' | 'dark' | 'auto'
+  color1: string
+  color2: string
+  accent_color: string
+  font_family: string
+  include_logo: boolean
+  include_banner: boolean
+  logo?: string
+  logo_dark?: string
+  banner?: string
+  card_count: number
+  updated_at: string
+}
+
+export type PaletteSuggestion = {
+  source: string
+  primary: string
+  secondary: string
+  accent: string
+  colors: string[]
+  primary_contrast: number
+  accent_contrast: number
+  adjusted: boolean
 }
 
 export type DailyPoint = { day: string; views: number; saves: number; leads: number }

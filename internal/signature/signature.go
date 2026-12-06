@@ -1,7 +1,7 @@
 // Package signature renders e-mail signatures as table-based HTML with inline
-// styles, the only markup reliably supported by Gmail, Outlook and Apple Mail.
-// The output is never inserted in the application DOM: it is served on its own
-// endpoint (sandboxed preview) and copied to the clipboard.
+// attributes and styles, the only markup reliably supported by Gmail, Outlook
+// and Apple Mail. The output is never inserted in the application DOM: it is
+// served on its own endpoint (sandboxed preview) and copied to the clipboard.
 package signature
 
 import (
@@ -10,40 +10,108 @@ import (
 	"strings"
 
 	"github.com/PAPAMICA/web-card/internal/carddata"
+	"github.com/PAPAMICA/web-card/internal/logos"
 )
 
-var Layouts = []string{"classic", "horizontal", "compact", "banner"}
+// Layouts lists the available designs, in the order shown to the user.
+var Layouts = []string{"classic", "horizontal", "stacked", "compact", "photo-left", "photo-right", "logo-center", "banner", "minimal", "block", "two-column"}
+
+// Fonts are e-mail safe stacks (installed on Windows, macOS, iOS and Android).
 var Fonts = map[string]string{
 	"arial":     "Arial,Helvetica,sans-serif",
+	"helvetica": "'Helvetica Neue',Helvetica,Arial,sans-serif",
 	"verdana":   "Verdana,Geneva,sans-serif",
-	"georgia":   "Georgia,'Times New Roman',serif",
+	"tahoma":    "Tahoma,Verdana,Segoe,sans-serif",
 	"trebuchet": "'Trebuchet MS',Helvetica,sans-serif",
-	"tahoma":    "Tahoma,Verdana,sans-serif",
+	"segoe":     "'Segoe UI',Tahoma,Arial,sans-serif",
+	"georgia":   "Georgia,'Times New Roman',serif",
+	"times":     "'Times New Roman',Times,serif",
+	"garamond":  "Garamond,Baskerville,'Baskerville Old Face',Georgia,serif",
+	"courier":   "'Courier New',Courier,monospace",
 }
 
+// Fields that can be shown or hidden one by one.
+var Fields = []string{"photo", "logo", "job", "company", "phone", "mobile", "email", "website", "address", "socials", "qr", "card", "vcard", "wallet"}
+
 type Options struct {
-	Layout      string
-	Color       string
-	TextColor   string
-	Font        string
-	ShowPhoto   bool
-	ShowLogo    bool
-	ShowSocials bool
-	ShowCard    bool
-	CardLabel   string
-	Disclaimer  string
+	Layout string
+	Show   map[string]bool
+
+	PhotoShape string // round | rounded | square
+	PhotoSize  int    // px
+	LogoWidth  int    // px
+
+	Font     string
+	NameSize int // px
+	TextSize int // px
+
+	Color        string // primary: name, labels, buttons
+	TextColor    string
+	LinkColor    string
+	DividerColor string
+
+	SocialStyle string // color | mono | outline | text
+	SocialSize  int    // px
+
+	Divider string // solid | dashed | dotted | double | none
+
+	CardLabel string
+	CTAText   string
+	CTAURL    string
+	Banner    bool // show the card banner image, linked to the CTA (or the card)
+
+	Disclaimer string
+	Spacing    string // compact | normal | airy
+
+	// Background of the signature block; empty keeps the mail client's own
+	// background (assumed light). The logo variant follows its luminance.
+	Background string
 }
 
 type Assets struct {
-	CardURL   string
-	PhotoURL  string
-	LogoURL   string
-	BannerURL string
+	CardURL  string
+	PhotoURL string
+	LogoURL  string
+	// LogoDarkURL is the optional logo for dark backgrounds.
+	LogoDarkURL string
+	BannerURL   string
+	QRURL       string
+	VCardURL    string
+	AppleURL    string
+	GoogleURL   string
+}
+
+func clamp(v, lo, hi, def int) int {
+	if v == 0 {
+		return def
+	}
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+func cut(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
 }
 
 func (o *Options) normalize() {
 	if !contains(Layouts, o.Layout) {
 		o.Layout = "classic"
+	}
+	if o.Show == nil {
+		o.Show = map[string]bool{}
+	}
+	for _, f := range Fields {
+		if _, set := o.Show[f]; !set {
+			o.Show[f] = f != "qr" && f != "wallet" && f != "vcard"
+		}
 	}
 	if !carddata.ValidHexColor(o.Color) {
 		o.Color = "#1d4ed8"
@@ -51,18 +119,52 @@ func (o *Options) normalize() {
 	if !carddata.ValidHexColor(o.TextColor) {
 		o.TextColor = "#1f2937"
 	}
+	if !carddata.ValidHexColor(o.LinkColor) {
+		o.LinkColor = o.Color
+	}
+	if !carddata.ValidHexColor(o.DividerColor) {
+		o.DividerColor = o.Color
+	}
+	if !carddata.ValidHexColor(o.Background) {
+		o.Background = ""
+	}
 	if _, ok := Fonts[o.Font]; !ok {
 		o.Font = "arial"
 	}
+	switch o.PhotoShape {
+	case "round", "rounded", "square":
+	default:
+		o.PhotoShape = "round"
+	}
+	switch o.SocialStyle {
+	case "color", "mono", "outline", "text":
+	default:
+		o.SocialStyle = "color"
+	}
+	switch o.Divider {
+	case "solid", "dashed", "dotted", "double", "none":
+	default:
+		o.Divider = "solid"
+	}
+	switch o.Spacing {
+	case "compact", "normal", "airy":
+	default:
+		o.Spacing = "normal"
+	}
+	o.PhotoSize = clamp(o.PhotoSize, 40, 140, 84)
+	o.LogoWidth = clamp(o.LogoWidth, 40, 220, 110)
+	o.NameSize = clamp(o.NameSize, 13, 28, 17)
+	o.TextSize = clamp(o.TextSize, 10, 16, 13)
+	o.SocialSize = clamp(o.SocialSize, 16, 36, 22)
 	if o.CardLabel == "" {
 		o.CardLabel = "Ma carte de visite"
 	}
-	if len([]rune(o.CardLabel)) > 60 {
-		o.CardLabel = string([]rune(o.CardLabel)[:60])
+	o.CardLabel = cut(o.CardLabel, 60)
+	o.CTAText = cut(strings.TrimSpace(o.CTAText), 60)
+	if safeHref(o.CTAURL) == "" || strings.HasPrefix(strings.ToLower(o.CTAURL), "tel:") {
+		o.CTAURL = ""
 	}
-	if len([]rune(o.Disclaimer)) > 600 {
-		o.Disclaimer = string([]rune(o.Disclaimer)[:600])
-	}
+	o.Disclaimer = cut(o.Disclaimer, 800)
 }
 
 func contains(list []string, v string) bool {
@@ -86,45 +188,8 @@ func safeHref(raw string) string {
 
 func displayURL(u string) string {
 	u = strings.TrimPrefix(strings.TrimPrefix(u, "https://"), "http://")
+	u = strings.TrimPrefix(u, "www.")
 	return strings.TrimSuffix(u, "/")
-}
-
-type renderer struct {
-	o Options
-	d carddata.Data
-	a Assets
-}
-
-func (r renderer) link(href, label string, extra string) string {
-	h := safeHref(href)
-	if h == "" {
-		return esc(label)
-	}
-	return fmt.Sprintf(`<a href="%s" style="color:%s;text-decoration:none;%s">%s</a>`, esc(h), r.o.Color, extra, esc(label))
-}
-
-func (r renderer) img(src string, w, h int, radius string) string {
-	s := safeHref(src)
-	if s == "" || !strings.HasPrefix(strings.ToLower(s), "http") {
-		return ""
-	}
-	hAttr := ""
-	if h > 0 {
-		hAttr = fmt.Sprintf(` height="%d"`, h)
-	}
-	return fmt.Sprintf(`<img src="%s" alt="" width="%d"%s style="display:block;border:0;outline:none;max-width:100%%;%s">`, esc(s), w, hAttr, radius)
-}
-
-func (r renderer) name() string {
-	n := strings.TrimSpace(strings.Join(nonEmpty(carddata.Str(r.d, "prefix"), carddata.Str(r.d, "firstname"), carddata.Str(r.d, "lastname")), " "))
-	if n == "" {
-		n = carddata.Str(r.d, "company")
-	}
-	return n
-}
-
-func (r renderer) role() string {
-	return strings.Join(nonEmpty(carddata.Str(r.d, "job"), carddata.Str(r.d, "department")), " · ")
 }
 
 func nonEmpty(v ...string) []string {
@@ -137,174 +202,626 @@ func nonEmpty(v ...string) []string {
 	return out
 }
 
-func (r renderer) contactLines() []string {
-	var lines []string
-	phones := carddata.Phones(r.d)
-	for i, p := range phones {
-		if i >= 2 || p.Type == "fax" {
+type renderer struct {
+	o    Options
+	d    carddata.Data
+	a    Assets
+	font string
+	gap  int // vertical rhythm in px
+}
+
+func (r renderer) on(f string) bool { return r.o.Show[f] }
+
+func (r renderer) link(href, label, color string, bold bool) string {
+	h := safeHref(href)
+	if h == "" {
+		return esc(label)
+	}
+	w := ""
+	if bold {
+		w = "font-weight:bold;"
+	}
+	return fmt.Sprintf(`<a href="%s" target="_blank" style="color:%s;text-decoration:none;%s">%s</a>`, esc(h), color, w, esc(label))
+}
+
+func httpURL(s string) string {
+	h := safeHref(s)
+	if h == "" || !strings.HasPrefix(strings.ToLower(h), "http") {
+		return ""
+	}
+	return h
+}
+
+func (r renderer) img(src string, w, h int, radius int, alt string) string {
+	s := httpURL(src)
+	if s == "" {
+		return ""
+	}
+	hAttr, hCSS := "", ""
+	if h > 0 {
+		hAttr, hCSS = fmt.Sprintf(` height="%d"`, h), fmt.Sprintf("height:%dpx;", h)
+	}
+	rad := ""
+	if radius > 0 {
+		rad = fmt.Sprintf("border-radius:%dpx;", radius)
+	}
+	return fmt.Sprintf(`<img src="%s" alt="%s" width="%d"%s border="0" style="display:block;border:0;outline:none;text-decoration:none;width:%dpx;%smax-width:100%%;%s">`,
+		esc(s), esc(alt), w, hAttr, w, hCSS, rad)
+}
+
+func (r renderer) photo() string {
+	if !r.on("photo") {
+		return ""
+	}
+	s := r.o.PhotoSize
+	rad := map[string]int{"round": s / 2, "rounded": s / 6, "square": 0}[r.o.PhotoShape]
+	return r.img(r.a.PhotoURL, s, s, rad, r.name())
+}
+
+// logo keeps the image as-is: no background or tint is ever added behind it.
+func (r renderer) logo() string {
+	if !r.on("logo") {
+		return ""
+	}
+	bg := r.o.Background
+	if bg == "" {
+		bg = "#ffffff"
+	}
+	return r.img(logos.Pick(r.a.LogoURL, r.a.LogoDarkURL, bg), r.o.LogoWidth, 0, 0, carddata.Str(r.d, "company"))
+}
+
+func (r renderer) name() string {
+	n := strings.TrimSpace(strings.Join(nonEmpty(carddata.Str(r.d, "prefix"), carddata.Str(r.d, "firstname"), carddata.Str(r.d, "lastname")), " "))
+	if n == "" {
+		n = carddata.Str(r.d, "company")
+	}
+	return n
+}
+
+func (r renderer) company() string {
+	if !r.on("company") {
+		return ""
+	}
+	if c := carddata.Str(r.d, "company"); c != r.name() {
+		return c
+	}
+	return ""
+}
+
+func (r renderer) job() string {
+	if !r.on("job") {
+		return ""
+	}
+	return strings.Join(nonEmpty(carddata.Str(r.d, "job"), carddata.Str(r.d, "department")), " · ")
+}
+
+func (r renderer) p(content, style string) string {
+	if content == "" {
+		return ""
+	}
+	return fmt.Sprintf(`<p style="margin:0;%s">%s</p>`, style, content)
+}
+
+func (r renderer) identity(nameColor, textColor string, align string) string {
+	al := ""
+	if align != "" {
+		al = "text-align:" + align + ";"
+	}
+	var b strings.Builder
+	b.WriteString(r.p(esc(r.name()), fmt.Sprintf("font-size:%dpx;line-height:%dpx;font-weight:bold;color:%s;%s", r.o.NameSize, r.o.NameSize+5, nameColor, al)))
+	if j := r.job(); j != "" {
+		b.WriteString(r.p(esc(j), fmt.Sprintf("font-size:%dpx;line-height:%dpx;color:%s;%s", r.o.TextSize, r.o.TextSize+6, textColor, al)))
+	}
+	if c := r.company(); c != "" {
+		b.WriteString(r.p(esc(c), fmt.Sprintf("font-size:%dpx;line-height:%dpx;font-weight:bold;color:%s;%s", r.o.TextSize, r.o.TextSize+6, textColor, al)))
+	}
+	return b.String()
+}
+
+type contact struct{ label, html string }
+
+func telHref(v string) string {
+	return "tel:" + strings.Map(func(c rune) rune {
+		if (c >= '0' && c <= '9') || c == '+' {
+			return c
+		}
+		return -1
+	}, v)
+}
+
+func (r renderer) contacts(textColor string) []contact {
+	var out []contact
+	phoneDone, mobileDone := false, false
+	for _, p := range carddata.Phones(r.d) {
+		switch {
+		case p.Type == "fax":
 			continue
+		case p.Type == "mobile" && r.on("mobile") && !mobileDone:
+			mobileDone = true
+			out = append(out, contact{"M", r.link(telHref(p.Value), p.Value, textColor, false)})
+		case p.Type != "mobile" && r.on("phone") && !phoneDone:
+			phoneDone = true
+			out = append(out, contact{"T", r.link(telHref(p.Value), p.Value, textColor, false)})
 		}
-		prefix := "T"
-		if p.Type == "mobile" {
-			prefix = "M"
+	}
+	if r.on("email") {
+		if emails := carddata.Emails(r.d); len(emails) > 0 {
+			out = append(out, contact{"E", r.link("mailto:"+emails[0].Value, emails[0].Value, r.o.LinkColor, false)})
 		}
-		tel := "tel:" + strings.Map(func(c rune) rune {
-			if (c >= '0' && c <= '9') || c == '+' {
-				return c
+	}
+	if r.on("website") {
+		if w := carddata.Str(r.d, "website"); w != "" {
+			out = append(out, contact{"W", r.link(w, displayURL(w), r.o.LinkColor, false)})
+		}
+	}
+	if r.on("address") {
+		if addrs := carddata.Addresses(r.d); len(addrs) > 0 {
+			a := addrs[0]
+			street := strings.TrimSpace(strings.Join(nonEmpty(a.StreetNumber, a.Street), " "))
+			city := strings.TrimSpace(strings.Join(nonEmpty(a.Zip, a.City), " "))
+			if s := strings.Join(nonEmpty(street, city, a.Country), ", "); s != "" {
+				out = append(out, contact{"A", esc(s)})
 			}
-			return -1
-		}, p.Value)
-		lines = append(lines, fmt.Sprintf(`<span style="color:%s;font-weight:bold;">%s</span>&nbsp;%s`, r.o.Color, prefix, r.link(tel, p.Value, "color:"+r.o.TextColor+";")))
-	}
-	if emails := carddata.Emails(r.d); len(emails) > 0 {
-		lines = append(lines, fmt.Sprintf(`<span style="color:%s;font-weight:bold;">E</span>&nbsp;%s`, r.o.Color, r.link("mailto:"+emails[0].Value, emails[0].Value, "color:"+r.o.TextColor+";")))
-	}
-	if w := carddata.Str(r.d, "website"); w != "" {
-		lines = append(lines, fmt.Sprintf(`<span style="color:%s;font-weight:bold;">W</span>&nbsp;%s`, r.o.Color, r.link(w, displayURL(w), "color:"+r.o.TextColor+";")))
-	}
-	if addrs := carddata.Addresses(r.d); len(addrs) > 0 {
-		a := addrs[0]
-		street := strings.TrimSpace(strings.Join(nonEmpty(a.StreetNumber, a.Street), " "))
-		city := strings.TrimSpace(strings.Join(nonEmpty(a.Zip, a.City), " "))
-		if s := strings.Join(nonEmpty(street, city, a.Country), ", "); s != "" {
-			lines = append(lines, fmt.Sprintf(`<span style="color:%s;font-weight:bold;">A</span>&nbsp;%s`, r.o.Color, esc(s)))
 		}
 	}
-	return lines
+	return out
 }
 
-func (r renderer) socials() string {
-	if !r.o.ShowSocials {
+// contactRows renders one contact per line with a coloured initial.
+func (r renderer) contactRows(labelColor, textColor string) string {
+	cs := r.contacts(textColor)
+	if len(cs) == 0 {
 		return ""
 	}
-	var parts []string
+	var b strings.Builder
+	b.WriteString(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">`)
+	for _, c := range cs {
+		fmt.Fprintf(&b, `<tr><td valign="top" style="padding:0 6px 2px 0;font-size:%dpx;line-height:%dpx;font-weight:bold;color:%s;">%s</td><td valign="top" style="padding:0 0 2px 0;font-size:%dpx;line-height:%dpx;color:%s;">%s</td></tr>`,
+			r.o.TextSize-1, r.o.TextSize+6, labelColor, c.label, r.o.TextSize-1, r.o.TextSize+6, textColor, c.html)
+	}
+	b.WriteString(`</table>`)
+	return b.String()
+}
+
+// contactInline renders contacts on one line separated by dots.
+func (r renderer) contactInline(textColor, align string) string {
+	cs := r.contacts(textColor)
+	if len(cs) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(cs))
+	for _, c := range cs {
+		parts = append(parts, c.html)
+	}
+	al := ""
+	if align != "" {
+		al = "text-align:" + align + ";"
+	}
+	return r.p(strings.Join(parts, ` <span style="color:#9ca3af;">&nbsp;·&nbsp;</span> `), fmt.Sprintf("font-size:%dpx;line-height:%dpx;color:%s;%s", r.o.TextSize-1, r.o.TextSize+7, textColor, al))
+}
+
+type network struct{ label, color string }
+
+var networks = map[string]network{
+	"linkedin": {"in", "#0a66c2"}, "facebook": {"f", "#1877f2"}, "instagram": {"IG", "#e1306c"}, "twitter": {"X", "#000000"},
+	"x": {"X", "#000000"}, "youtube": {"YT", "#ff0000"}, "github": {"GH", "#24292f"}, "tiktok": {"TT", "#000000"},
+	"whatsapp": {"WA", "#25d366"}, "telegram": {"TG", "#26a5e4"}, "pinterest": {"P", "#e60023"}, "snapchat": {"SC", "#f7b500"},
+	"twitch": {"TW", "#9146ff"}, "discord": {"DC", "#5865f2"}, "skype": {"S", "#00aff0"}, "viadeo": {"V", "#f07355"},
+	"malt": {"M", "#fc5757"}, "mastodon": {"MA", "#6364ff"}, "threads": {"@", "#000000"}, "bluesky": {"BS", "#1185fe"},
+}
+
+func networkOf(name string) network {
+	key := strings.ToLower(strings.TrimSpace(name))
+	if n, ok := networks[key]; ok {
+		return n
+	}
+	for k, n := range networks {
+		if strings.Contains(key, k) {
+			return n
+		}
+	}
+	r := []rune(strings.TrimSpace(name))
+	if len(r) > 2 {
+		r = r[:2]
+	}
+	return network{strings.ToUpper(string(r)), "#475569"}
+}
+
+// socials renders image-free badges (table cells carry the colours, so they
+// show in Outlook and when images are blocked).
+func (r renderer) socials(align string) string {
+	if !r.on("socials") {
+		return ""
+	}
+	type item struct{ name, url string }
+	var items []item
 	for _, c := range carddata.Channels(r.d) {
-		u := carddata.ChannelURL(c)
-		if safeHref(u) == "" {
+		if u := httpURL(carddata.ChannelURL(c)); u != "" {
+			items = append(items, item{c.Name, u})
+		}
+		if len(items) >= 8 {
+			break
+		}
+	}
+	if len(items) == 0 {
+		return ""
+	}
+	s := r.o.SocialSize
+	var b strings.Builder
+	al := ""
+	if align == "center" {
+		al = ` align="center"`
+	}
+	fmt.Fprintf(&b, `<table role="presentation" cellpadding="0" cellspacing="0" border="0"%s style="border-collapse:separate;margin-top:%dpx;"><tr>`, al, r.gap)
+	for _, it := range items {
+		n := networkOf(it.name)
+		if r.o.SocialStyle == "text" {
+			fmt.Fprintf(&b, `<td style="padding:0 10px 0 0;font-size:%dpx;line-height:%dpx;">%s</td>`, r.o.TextSize-1, r.o.TextSize+6, r.link(it.url, it.name, r.o.LinkColor, true))
 			continue
 		}
-		parts = append(parts, r.link(u, c.Name, "font-weight:bold;"))
-		if len(parts) >= 6 {
-			break
+		bg, fg, border := n.color, "#ffffff", n.color
+		switch r.o.SocialStyle {
+		case "mono":
+			bg, border = r.o.Color, r.o.Color
+		case "outline":
+			bg, fg, border = "#ffffff", r.o.Color, r.o.Color
 		}
+		fs := s * 9 / 20
+		fmt.Fprintf(&b, `<td style="padding:0 6px 0 0;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td width="%d" height="%d" align="center" valign="middle" bgcolor="%s" style="width:%dpx;height:%dpx;background-color:%s;border:1px solid %s;border-radius:%dpx;font-family:Arial,Helvetica,sans-serif;font-size:%dpx;line-height:%dpx;font-weight:bold;"><a href="%s" target="_blank" title="%s" style="color:%s;text-decoration:none;display:block;">%s</a></td></tr></table></td>`,
+			s, s, bg, s, s, bg, border, s/2, fs, s, esc(it.url), esc(it.name), fg, esc(n.label))
 	}
-	for _, l := range carddata.Links(r.d) {
-		if len(parts) >= 8 {
-			break
-		}
-		if l.Label != "" && safeHref(l.URL) != "" {
-			parts = append(parts, r.link(l.URL, l.Label, "font-weight:bold;"))
-		}
-	}
-	if len(parts) == 0 {
-		return ""
-	}
-	return `<div style="padding-top:8px;font-size:12px;">` + strings.Join(parts, ` <span style="color:#9ca3af;">|</span> `) + `</div>`
+	b.WriteString(`</tr></table>`)
+	return b.String()
 }
 
-func (r renderer) cardButton() string {
-	if !r.o.ShowCard || safeHref(r.a.CardURL) == "" {
+func (r renderer) button(label, href string) string {
+	h := httpURL(href)
+	if h == "" || label == "" {
 		return ""
 	}
-	return fmt.Sprintf(`<table cellpadding="0" cellspacing="0" border="0" style="margin-top:10px;border-collapse:collapse;"><tr><td style="background:%s;border-radius:4px;padding:6px 12px;"><a href="%s" style="color:#ffffff;text-decoration:none;font-size:12px;font-weight:bold;">%s</a></td></tr></table>`,
-		r.o.Color, esc(r.a.CardURL), esc(r.o.CardLabel))
+	return fmt.Sprintf(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center" bgcolor="%s" style="background-color:%s;border-radius:5px;padding:7px 14px;"><a href="%s" target="_blank" style="color:#ffffff;text-decoration:none;font-size:%dpx;line-height:16px;font-weight:bold;font-family:%s;display:inline-block;">%s</a></td></tr></table>`,
+		r.o.Color, r.o.Color, esc(h), r.o.TextSize-1, r.font, esc(label))
 }
 
-func (r renderer) disclaimer() string {
+// actions: card button, CTA, vCard and Wallet links.
+func (r renderer) actions(align string) string {
+	var cells []string
+	if r.on("card") {
+		if b := r.button(r.o.CardLabel, r.a.CardURL); b != "" {
+			cells = append(cells, b)
+		}
+	}
+	if r.o.CTAText != "" && r.o.CTAURL != "" && r.o.Layout != "banner" {
+		cells = append(cells, r.button(r.o.CTAText, r.o.CTAURL))
+	}
+	var links []string
+	if r.on("vcard") && httpURL(r.a.VCardURL) != "" {
+		links = append(links, r.link(r.a.VCardURL, "vCard", r.o.LinkColor, true))
+	}
+	if r.on("wallet") {
+		if httpURL(r.a.AppleURL) != "" {
+			links = append(links, r.link(r.a.AppleURL, "Apple Wallet", r.o.LinkColor, true))
+		}
+		if httpURL(r.a.GoogleURL) != "" {
+			links = append(links, r.link(r.a.GoogleURL, "Google Wallet", r.o.LinkColor, true))
+		}
+	}
+	if len(cells) == 0 && len(links) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	al := ""
+	if align == "center" {
+		al = ` align="center"`
+	}
+	fmt.Fprintf(&b, `<table role="presentation" cellpadding="0" cellspacing="0" border="0"%s style="border-collapse:collapse;margin-top:%dpx;"><tr>`, al, r.gap)
+	for _, c := range cells {
+		fmt.Fprintf(&b, `<td style="padding:0 8px 0 0;">%s</td>`, c)
+	}
+	if len(links) > 0 {
+		fmt.Fprintf(&b, `<td style="font-size:%dpx;line-height:16px;">%s</td>`, r.o.TextSize-2, strings.Join(links, ` <span style="color:#9ca3af;">|</span> `))
+	}
+	b.WriteString(`</tr></table>`)
+	return b.String()
+}
+
+func (r renderer) qr() string {
+	if !r.on("qr") {
+		return ""
+	}
+	return r.img(r.a.QRURL, 76, 76, 0, "QR code")
+}
+
+func (r renderer) banner() string {
+	if !r.o.Banner {
+		return ""
+	}
+	img := r.img(r.a.BannerURL, 480, 0, 6, r.o.CTAText)
+	if img == "" {
+		return ""
+	}
+	href := r.o.CTAURL
+	if href == "" {
+		href = r.a.CardURL
+	}
+	if h := httpURL(href); h != "" {
+		img = `<a href="` + esc(h) + `" target="_blank" style="text-decoration:none;">` + img + `</a>`
+	}
+	return img
+}
+
+func (r renderer) border(side string, width int) string {
+	if r.o.Divider == "none" {
+		return ""
+	}
+	if r.o.Divider == "double" {
+		width = 3
+	}
+	return fmt.Sprintf("border-%s:%dpx %s %s;", side, width, r.o.Divider, r.o.DividerColor)
+}
+
+func (r renderer) hr() string {
+	if r.o.Divider == "none" {
+		return fmt.Sprintf(`<tr><td style="padding:%dpx 0 0 0;font-size:0;line-height:0;">&nbsp;</td></tr>`, r.gap)
+	}
+	return fmt.Sprintf(`<tr><td style="padding:%dpx 0 %dpx 0;"><table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0"><tr><td style="%sfont-size:0;line-height:0;height:1px;">&nbsp;</td></tr></table></td></tr>`,
+		r.gap, r.gap, r.border("top", 1))
+}
+
+func (r renderer) disclaimer(cols int) string {
 	if strings.TrimSpace(r.o.Disclaimer) == "" {
 		return ""
 	}
-	return fmt.Sprintf(`<tr><td colspan="3" style="padding-top:12px;font-size:10px;line-height:14px;color:#9ca3af;">%s</td></tr>`, strings.ReplaceAll(esc(r.o.Disclaimer), "\n", "<br>"))
+	return fmt.Sprintf(`<tr><td colspan="%d" style="padding-top:%dpx;font-size:10px;line-height:14px;color:#9ca3af;">%s</td></tr>`, cols, r.gap+4, strings.ReplaceAll(esc(r.o.Disclaimer), "\n", "<br>"))
+}
+
+func stack(parts ...string) string {
+	var b strings.Builder
+	for _, p := range parts {
+		b.WriteString(p)
+	}
+	return b.String()
+}
+
+func spaced(gap int, parts ...string) string {
+	var out []string
+	for _, p := range parts {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	for i := 1; i < len(out); i++ {
+		out[i] = fmt.Sprintf(`<div style="padding-top:%dpx;">%s</div>`, gap, out[i])
+	}
+	return strings.Join(out, "")
 }
 
 // Render returns the signature HTML fragment.
 func Render(d carddata.Data, a Assets, o Options) string {
 	o.normalize()
-	r := renderer{o: o, d: d, a: a}
-	font := Fonts[o.Font]
+	r := renderer{o: o, d: d, a: a, font: Fonts[o.Font], gap: map[string]int{"compact": 4, "normal": 8, "airy": 14}[o.Spacing]}
+	pad := r.gap * 2
 	var b strings.Builder
-	fmt.Fprintf(&b, `<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;font-family:%s;font-size:13px;line-height:19px;color:%s;">`, font, o.TextColor)
-	name := fmt.Sprintf(`<div style="font-size:17px;line-height:22px;font-weight:bold;color:%s;">%s</div>`, o.Color, esc(r.name()))
-	role := ""
-	if s := r.role(); s != "" {
-		role = fmt.Sprintf(`<div style="font-size:13px;color:%s;">%s</div>`, o.TextColor, esc(s))
+	bgAttr, bgCSS := "", ""
+	if o.Background != "" {
+		bgAttr = fmt.Sprintf(` bgcolor="%s"`, o.Background)
+		bgCSS = fmt.Sprintf("background-color:%s;border-collapse:separate;padding:%dpx;border-radius:8px;", o.Background, pad)
 	}
-	company := ""
-	if s := carddata.Str(d, "company"); s != "" && s != r.name() {
-		company = fmt.Sprintf(`<div style="font-size:13px;font-weight:bold;color:%s;">%s</div>`, o.TextColor, esc(s))
-	}
-	lines := r.contactLines()
-	photo := ""
-	if o.ShowPhoto {
-		photo = r.img(a.PhotoURL, 84, 84, "border-radius:50%;")
-	}
-	logo := ""
-	if o.ShowLogo {
-		logo = r.img(a.LogoURL, 110, 0, "")
-	}
+	fmt.Fprintf(&b, `<table role="presentation" cellpadding="0" cellspacing="0" border="0"%s style="border-collapse:collapse;font-family:%s;font-size:%dpx;line-height:%dpx;color:%s;%s">`,
+		bgAttr, r.font, o.TextSize, o.TextSize+6, o.TextColor, bgCSS)
+	cols := 1
+	photo, logo, qr := r.photo(), r.logo(), r.qr()
 	switch o.Layout {
 	case "horizontal":
 		b.WriteString(`<tr>`)
-		if photo != "" || logo != "" {
-			fmt.Fprintf(&b, `<td style="vertical-align:middle;padding-right:16px;">%s%s</td>`, photo, wrapTop(logo, photo != ""))
+		cols = 2
+		if left := spaced(r.gap, photo, logo); left != "" {
+			fmt.Fprintf(&b, `<td valign="middle" style="padding-right:%dpx;">%s</td>`, pad, left)
+			cols++
 		}
-		fmt.Fprintf(&b, `<td style="vertical-align:middle;padding-right:16px;border-right:2px solid %s;">%s%s%s</td>`, o.Color, name, role, company)
-		fmt.Fprintf(&b, `<td style="vertical-align:middle;padding-left:16px;font-size:12px;">%s%s%s</td></tr>`, joinLines(lines), r.socials(), r.cardButton())
-	case "compact":
-		fmt.Fprintf(&b, `<tr><td style="padding-bottom:4px;">%s</td></tr>`, name)
-		inline := strings.Join(nonEmpty(r.role(), carddata.Str(d, "company")), " — ")
-		if inline != "" {
-			fmt.Fprintf(&b, `<tr><td style="font-size:12px;">%s</td></tr>`, esc(inline))
-		}
-		fmt.Fprintf(&b, `<tr><td style="font-size:12px;padding-top:2px;">%s</td></tr>`, strings.Join(lines, ` <span style="color:#9ca3af;">·</span> `))
-		if s := r.socials() + r.cardButton(); s != "" {
-			fmt.Fprintf(&b, `<tr><td>%s</td></tr>`, s)
-		}
-	case "banner":
-		if banner := r.img(a.BannerURL, 520, 0, "border-radius:6px;"); banner != "" {
-			fmt.Fprintf(&b, `<tr><td colspan="3" style="padding-bottom:12px;">%s</td></tr>`, wrapLink(banner, a.CardURL))
-		}
-		b.WriteString(`<tr>`)
-		if photo != "" {
-			fmt.Fprintf(&b, `<td style="vertical-align:top;padding-right:14px;">%s</td>`, photo)
-		}
-		fmt.Fprintf(&b, `<td style="vertical-align:top;">%s%s%s<div style="padding-top:6px;font-size:12px;">%s</div>%s%s</td>`, name, role, company, joinLines(lines), r.socials(), r.cardButton())
-		if logo != "" {
-			fmt.Fprintf(&b, `<td style="vertical-align:top;padding-left:14px;">%s</td>`, logo)
+		fmt.Fprintf(&b, `<td valign="middle" style="padding-right:%dpx;%s">%s</td>`, pad, r.border("right", 2), r.identity(o.Color, o.TextColor, ""))
+		fmt.Fprintf(&b, `<td valign="middle" style="padding-left:%dpx;">%s%s%s</td>`, pad, r.contactRows(o.Color, o.TextColor), r.socials(""), r.actions(""))
+		if qr != "" {
+			fmt.Fprintf(&b, `<td valign="middle" style="padding-left:%dpx;">%s</td>`, pad, qr)
+			cols++
 		}
 		b.WriteString(`</tr>`)
-	default:
-		b.WriteString(`<tr>`)
-		if photo != "" || logo != "" {
-			fmt.Fprintf(&b, `<td style="vertical-align:top;padding-right:14px;">%s%s</td>`, photo, wrapTop(logo, photo != ""))
+	case "stacked":
+		if photo != "" {
+			fmt.Fprintf(&b, `<tr><td align="center" style="padding-bottom:%dpx;">%s</td></tr>`, r.gap, photo)
 		}
-		fmt.Fprintf(&b, `<td style="vertical-align:top;border-left:3px solid %s;padding-left:14px;">%s%s%s<div style="padding-top:8px;font-size:12px;">%s</div>%s%s</td></tr>`,
-			o.Color, name, role, company, joinLines(lines), r.socials(), r.cardButton())
+		fmt.Fprintf(&b, `<tr><td align="center">%s</td></tr>`, r.identity(o.Color, o.TextColor, "center"))
+		b.WriteString(r.hr())
+		fmt.Fprintf(&b, `<tr><td align="center">%s%s%s</td></tr>`, r.contactInline(o.TextColor, "center"), r.socials("center"), r.actions("center"))
+		if s := centerImgs(logo, qr); s != "" {
+			fmt.Fprintf(&b, `<tr><td align="center" style="padding-top:%dpx;">%s</td></tr>`, r.gap+4, s)
+		}
+	case "compact":
+		name := fmt.Sprintf(`<span style="font-size:%dpx;font-weight:bold;color:%s;">%s</span>`, o.NameSize-2, o.Color, esc(r.name()))
+		if meta := strings.Join(nonEmpty(r.job(), r.company()), " · "); meta != "" {
+			name += fmt.Sprintf(` <span style="color:%s;">&nbsp;|&nbsp; %s</span>`, o.DividerColor, esc(meta))
+		}
+		fmt.Fprintf(&b, `<tr><td style="font-size:%dpx;line-height:%dpx;">%s</td></tr>`, o.TextSize, o.NameSize+4, name)
+		fmt.Fprintf(&b, `<tr><td>%s</td></tr>`, r.contactInline(o.TextColor, ""))
+		if s := r.socials("") + r.actions(""); s != "" {
+			fmt.Fprintf(&b, `<tr><td>%s</td></tr>`, s)
+		}
+		if s := spacedRow(photo, logo, qr); s != "" {
+			fmt.Fprintf(&b, `<tr><td style="padding-top:%dpx;">%s</td></tr>`, r.gap, s)
+		}
+	case "photo-left", "photo-right":
+		img := photo
+		if img == "" {
+			img = logo
+		}
+		cell := func() {
+			if img != "" {
+				side := "right"
+				if o.Layout == "photo-right" {
+					side = "left"
+				}
+				fmt.Fprintf(&b, `<td valign="top" style="padding-%s:%dpx;">%s</td>`, side, pad, img)
+				cols++
+			}
+		}
+		b.WriteString(`<tr>`)
+		if o.Layout == "photo-left" {
+			cell()
+		}
+		extraLogo := ""
+		if photo != "" && logo != "" {
+			extraLogo = fmt.Sprintf(`<div style="padding-top:%dpx;">%s</div>`, r.gap+2, logo)
+		}
+		fmt.Fprintf(&b, `<td valign="top">%s<div style="padding-top:%dpx;">%s</div>%s%s%s</td>`, r.identity(o.Color, o.TextColor, ""), r.gap, r.contactRows(o.Color, o.TextColor), r.socials(""), r.actions(""), extraLogo)
+		if o.Layout == "photo-right" {
+			cell()
+		}
+		if qr != "" {
+			fmt.Fprintf(&b, `<td valign="top" style="padding-left:%dpx;">%s</td>`, pad, qr)
+			cols++
+		}
+		b.WriteString(`</tr>`)
+	case "logo-center":
+		if logo != "" {
+			fmt.Fprintf(&b, `<tr><td align="center" style="padding-bottom:%dpx;">%s</td></tr>`, r.gap+4, logo)
+		}
+		fmt.Fprintf(&b, `<tr><td align="center" style="padding-bottom:%dpx;%s">%s</td></tr>`, r.gap, r.border("bottom", 2)+"padding-bottom:"+fmt.Sprint(r.gap+2)+"px;", r.identity(o.Color, o.TextColor, "center"))
+		fmt.Fprintf(&b, `<tr><td align="center" style="padding-top:%dpx;">%s%s%s</td></tr>`, r.gap, r.contactInline(o.TextColor, "center"), r.socials("center"), r.actions("center"))
+		if s := centerImgs(photo, qr); s != "" {
+			fmt.Fprintf(&b, `<tr><td align="center" style="padding-top:%dpx;">%s</td></tr>`, r.gap, s)
+		}
+	case "banner":
+		b.WriteString(`<tr>`)
+		if photo != "" {
+			fmt.Fprintf(&b, `<td valign="top" style="padding-right:%dpx;">%s</td>`, pad, photo)
+			cols++
+		}
+		fmt.Fprintf(&b, `<td valign="top" style="%spadding-left:%dpx;">%s<div style="padding-top:%dpx;">%s</div>%s%s</td>`, r.border("left", 3), pad-4, r.identity(o.Color, o.TextColor, ""), r.gap, r.contactRows(o.Color, o.TextColor), r.socials(""), r.actions(""))
+		if s := spaced(r.gap, logo, qr); s != "" {
+			fmt.Fprintf(&b, `<td valign="top" style="padding-left:%dpx;">%s</td>`, pad, s)
+			cols++
+		}
+		b.WriteString(`</tr>`)
+		ctaRow := ""
+		if bn := r.banner(); bn != "" {
+			ctaRow = bn
+		} else if o.CTAText != "" && o.CTAURL != "" {
+			ctaRow = r.button(o.CTAText, o.CTAURL)
+		}
+		if ctaRow != "" {
+			fmt.Fprintf(&b, `<tr><td colspan="%d" style="padding-top:%dpx;">%s</td></tr>`, cols, r.gap+6, ctaRow)
+		}
+	case "minimal":
+		fmt.Fprintf(&b, `<tr><td>%s</td></tr>`, r.p(esc(r.name()), fmt.Sprintf("font-size:%dpx;line-height:%dpx;font-weight:bold;color:%s;", o.NameSize-1, o.NameSize+4, o.TextColor)))
+		if meta := strings.Join(nonEmpty(r.job(), r.company()), ", "); meta != "" {
+			fmt.Fprintf(&b, `<tr><td>%s</td></tr>`, r.p(esc(meta), fmt.Sprintf("font-size:%dpx;color:#6b7280;", o.TextSize)))
+		}
+		fmt.Fprintf(&b, `<tr><td style="padding-top:%dpx;">%s</td></tr>`, r.gap/2, r.contactInline(o.TextColor, ""))
+		if s := r.socials("") + r.actions(""); s != "" {
+			fmt.Fprintf(&b, `<tr><td>%s</td></tr>`, s)
+		}
+		if s := spacedRow(logo, qr); s != "" {
+			fmt.Fprintf(&b, `<tr><td style="padding-top:%dpx;">%s</td></tr>`, r.gap, s)
+		}
+	case "block":
+		// Bold colour block: name and photo on the primary colour, details on white.
+		b.WriteString(`<tr>`)
+		fmt.Fprintf(&b, `<td valign="middle" bgcolor="%s" style="background-color:%s;padding:%dpx %dpx;border-radius:8px 0 0 8px;">%s%s</td>`,
+			o.Color, o.Color, pad, pad+2, centerImgs(photo), r.identity("#ffffff", "#ffffff", ""))
+		fmt.Fprintf(&b, `<td valign="middle" style="padding:%dpx %dpx;%s">%s%s%s%s</td>`, pad, pad+2, "border-top:1px solid #e5e7eb;border-right:1px solid #e5e7eb;border-bottom:1px solid #e5e7eb;border-radius:0 8px 8px 0;",
+			r.contactRows(o.Color, o.TextColor), r.socials(""), r.actions(""), wrapPad(r.gap, spaced(r.gap, logo, qr)))
+		b.WriteString(`</tr>`)
+		cols = 2
+	case "two-column":
+		fmt.Fprintf(&b, `<tr><td colspan="2" style="padding-bottom:%dpx;">%s</td></tr>`, r.gap, stack(centerless(photo, r.gap), r.identity(o.Color, o.TextColor, "")))
+		b.WriteString(r.hrCols(2))
+		cs := r.contacts(o.TextColor)
+		half := (len(cs) + 1) / 2
+		col := func(list []contact) string {
+			var s strings.Builder
+			for _, c := range list {
+				fmt.Fprintf(&s, `<p style="margin:0 0 2px 0;font-size:%dpx;line-height:%dpx;"><span style="color:%s;font-weight:bold;">%s</span>&nbsp; %s</p>`, o.TextSize-1, o.TextSize+6, o.Color, c.label, c.html)
+			}
+			return s.String()
+		}
+		fmt.Fprintf(&b, `<tr><td valign="top" style="padding-right:%dpx;">%s</td><td valign="top">%s</td></tr>`, pad*2, col(cs[:half]), col(cs[half:]))
+		if s := r.socials("") + r.actions(""); s != "" {
+			fmt.Fprintf(&b, `<tr><td colspan="2">%s</td></tr>`, s)
+		}
+		if s := spacedRow(logo, qr); s != "" {
+			fmt.Fprintf(&b, `<tr><td colspan="2" style="padding-top:%dpx;">%s</td></tr>`, r.gap+2, s)
+		}
+		cols = 2
+	default: // classic
+		b.WriteString(`<tr>`)
+		if left := spaced(r.gap+2, photo, logo); left != "" {
+			fmt.Fprintf(&b, `<td valign="top" style="padding-right:%dpx;">%s</td>`, pad-2, left)
+			cols++
+		}
+		fmt.Fprintf(&b, `<td valign="top" style="%spadding-left:%dpx;">%s<div style="padding-top:%dpx;">%s</div>%s%s</td>`, r.border("left", 3), pad-2, r.identity(o.Color, o.TextColor, ""), r.gap, r.contactRows(o.Color, o.TextColor), r.socials(""), r.actions(""))
+		if qr != "" {
+			fmt.Fprintf(&b, `<td valign="top" style="padding-left:%dpx;">%s</td>`, pad, qr)
+			cols++
+		}
+		b.WriteString(`</tr>`)
 	}
-	b.WriteString(r.disclaimer())
+	b.WriteString(r.disclaimer(cols))
 	b.WriteString(`</table>`)
 	return b.String()
 }
 
-func wrapTop(logo string, spaced bool) string {
-	if logo == "" || !spaced {
-		return logo
+func (r renderer) hrCols(cols int) string {
+	h := r.hr()
+	return strings.Replace(h, "<tr><td ", fmt.Sprintf(`<tr><td colspan="%d" `, cols), 1)
+}
+
+func wrapPad(gap int, s string) string {
+	if s == "" {
+		return ""
 	}
-	return `<div style="padding-top:10px;">` + logo + `</div>`
+	return fmt.Sprintf(`<div style="padding-top:%dpx;">%s</div>`, gap+2, s)
 }
 
-func wrapLink(inner, href string) string {
-	if h := safeHref(href); h != "" {
-		return `<a href="` + esc(h) + `" style="text-decoration:none;">` + inner + `</a>`
+func centerless(img string, gap int) string {
+	if img == "" {
+		return ""
 	}
-	return inner
+	return fmt.Sprintf(`<div style="padding-bottom:%dpx;">%s</div>`, gap, img)
 }
 
-func joinLines(lines []string) string {
-	return strings.Join(lines, "<br>")
+// centerImgs lays images side by side in a centred table.
+func centerImgs(imgs ...string) string {
+	var cells []string
+	for _, i := range imgs {
+		if i != "" {
+			cells = append(cells, `<td valign="middle" style="padding:0 6px;">`+i+`</td>`)
+		}
+	}
+	if len(cells) == 0 {
+		return ""
+	}
+	return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="border-collapse:collapse;margin:0 auto 8px auto;"><tr>` + strings.Join(cells, "") + `</tr></table>`
 }
 
-// Document wraps the fragment in a standalone HTML page (preview and .htm download).
-func Document(fragment string) string {
-	return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Signature</title></head><body style="margin:0;padding:16px;background:#ffffff;">` + fragment + `</body></html>`
+func spacedRow(imgs ...string) string {
+	var cells []string
+	for _, i := range imgs {
+		if i != "" {
+			cells = append(cells, `<td valign="middle" style="padding:0 14px 0 0;">`+i+`</td>`)
+		}
+	}
+	if len(cells) == 0 {
+		return ""
+	}
+	return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr>` + strings.Join(cells, "") + `</tr></table>`
+}
+
+// Document wraps the fragment in a standalone HTML page (preview and .html
+// download). dark previews the signature in a dark-mode mail client.
+func Document(fragment string, dark bool) string {
+	bg := "#ffffff"
+	if dark {
+		bg = "#1f2937"
+	}
+	return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Signature</title></head><body style="margin:0;padding:20px;background-color:` + bg + `;">` + fragment + `</body></html>`
 }

@@ -697,10 +697,198 @@
   }
   .signature-frame {
     width: 100%;
-    min-height: 260px;
+    overflow-x: auto;
     border: 1px solid var(--color-line);
     border-radius: 0.75rem;
     background: #fff;
+  }
+  .signature-frame-dark {
+    background: #1f2937;
+  }
+  .signature-frame iframe {
+    display: block;
+    max-width: none;
+    border: 0;
+  }
+  .img-thumb.img-thumb-logo {
+    display: grid;
+    place-items: center;
+    background: repeating-conic-gradient(#f1f5f9 0% 25%, #fff 0% 50%) 50% / 12px 12px;
+  }
+  .img-thumb-logo img {
+    max-width: 90%;
+    max-height: 90%;
+    object-fit: contain;
+    background: transparent;
+  }
+  .img-thumb.img-thumb-logo.img-thumb-dark {
+    background: repeating-conic-gradient(#1e293b 0% 25%, #0f172a 0% 50%) 50% / 12px 12px;
+  }
+  .palette-chip {
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 0.4rem;
+    border: 1px solid var(--color-line);
+    background: var(--chip);
+  }
+  .design-swatch {
+    width: 3rem;
+    height: 3rem;
+    flex-shrink: 0;
+    border-radius: 0.75rem;
+    background: linear-gradient(135deg, var(--c1), var(--c2));
+    box-shadow: inset -0.6rem -0.6rem 0 -0.3rem var(--accent);
+  }
+  .design-logo {
+    max-width: 4.5rem;
+    max-height: 2.5rem;
+    object-fit: contain;
+  }
+  .apply-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem;
+    border: 1px solid var(--color-line);
+    border-radius: 0.75rem;
+    cursor: pointer;
+  }
+  .mini-card {
+    width: 5.5rem;
+    flex-shrink: 0;
+    border-radius: 0.6rem;
+    overflow: hidden;
+    border: 1px solid var(--color-line);
+    background: #fff;
+    font-size: 0.6rem;
+  }
+  .mini-banner {
+    height: 1.6rem;
+    background: linear-gradient(135deg, var(--c1), var(--c2));
+  }
+  .mini-banner img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .mini-body {
+    display: grid;
+    justify-items: center;
+    gap: 0.15rem;
+    padding: 0 0.3rem 0.35rem;
+  }
+  .mini-avatar {
+    width: 1.6rem;
+    height: 1.6rem;
+    margin-top: -0.8rem;
+    border-radius: 9999px;
+    border: 2px solid #fff;
+    background: var(--c1);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    font-weight: 700;
+  }
+  .mini-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .mini-name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+  .mini-accent {
+    width: 1.2rem;
+    height: 0.15rem;
+    border-radius: 1rem;
+    background: var(--accent);
+  }
+  .mini-logo {
+    max-width: 2.5rem;
+    max-height: 0.8rem;
+    object-fit: contain;
+  }
+  .mini-minimal .mini-banner {
+    height: 0.4rem;
+  }
+  .mini-minimal .mini-avatar {
+    margin-top: 0.3rem;
+  }
+  .mini-bold .mini-banner {
+    height: 2.4rem;
+  }
+  .layout-choice {
+    display: grid;
+    gap: 0.1rem;
+    text-align: left;
+    padding: 0.5rem 0.65rem;
+    border: 2px solid var(--color-line);
+    border-radius: 0.75rem;
+    cursor: pointer;
+  }
+  .layout-choice-active {
+    border-color: var(--color-brand-600);
+    background: color-mix(in srgb, var(--color-brand-600) 6%, transparent);
+  }
+  .opt-group {
+    border: 1px solid var(--color-line);
+    border-radius: 0.75rem;
+    padding: 0.6rem 0.8rem;
+  }
+  .opt-group > summary {
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.875rem;
+  }
+  .qr-box img {
+    max-width: 100%;
+    height: auto;
+  }
+  .qr-placeholder {
+    width: 280px;
+    height: 280px;
+    display: grid;
+    place-items: center;
+    text-align: center;
+    padding: 2rem;
+    font-size: 0.875rem;
+    color: var(--color-muted);
+  }
+  .vbg-canvas {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    border-radius: 0.875rem;
+    border: 1px solid var(--color-line);
+    background: #e2e8f0;
+  }
+  .vbg-mirror .vbg-canvas {
+    transform: scaleX(-1);
+  }
+  .vbg-template {
+    display: grid;
+    gap: 0.35rem;
+    padding: 0.35rem;
+    border: 2px solid var(--color-line);
+    border-radius: 0.75rem;
+    cursor: pointer;
+    font-size: 0.75rem;
+    font-weight: 500;
+    text-align: center;
+  }
+  .vbg-template canvas {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    border-radius: 0.45rem;
+  }
+  .vbg-template-active {
+    border-color: var(--color-brand-600);
   }
   .vbg-preview {
     width: 100%;

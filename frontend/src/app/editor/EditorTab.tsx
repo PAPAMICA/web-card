@@ -1,4 +1,4 @@
-import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { useCallback, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconBriefcase, IconImage, IconLink, IconLock, IconPalette, IconPhone, IconSettings, IconTrash, IconUpload, IconUser } from '../../components/icons'
 import { Alert, Button, ColorField, Field, FileButton, Input, Panel, Segmented, Select, Textarea, Toggle, cx, useConfirm, useErrorMessage, useToast } from '../../components/ui'
@@ -7,9 +7,11 @@ import { api } from '../../lib/api'
 import { FONTS, PRESET_COLORS, THEMES } from '../../lib/card'
 import { useSite } from '../../lib/site'
 import { useCssVars } from '../../lib/hooks'
-import type { Card, CardData } from '../../lib/types'
+import type { Card, CardData, PaletteSuggestion } from '../../lib/types'
 import type { Draft } from '../CardWorkspace'
 import { AddressesEditor, EmailsEditor, LinksEditor, PhonesEditor, SocialsEditor } from './ListEditors'
+import { ContrastBadge, PalettePanel } from './PalettePanel'
+import { DesignLinkPanel } from '../designs/DesignLinkPanel'
 
 type Section = 'identity' | 'contact' | 'links' | 'media' | 'design' | 'options'
 
@@ -19,8 +21,41 @@ export function EditorTab({ card, draft, setDraft, onCardChange }: { card: Card;
   const [section, setSection] = useState<Section>('identity')
   const [device, setDevice] = useState<'mobile' | 'desktop'>('mobile')
 
+  const toast = useToast()
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => (d ? { ...d, [k]: v } : d))
   const setData = (patch: Partial<CardData>) => setDraft((d) => (d ? { ...d, data: { ...d.data, ...patch } } : d))
+
+  const [palette, setPalette] = useState<PaletteSuggestion>()
+  const [paletteLoading, setPaletteLoading] = useState(false)
+  const colorsLocked = Boolean(card.brand?.lock_colors)
+  const applyPalette = useCallback(
+    (p: PaletteSuggestion) => setDraft((d) => (d ? { ...d, color1: p.primary, color2: p.secondary, accent_color: p.accent } : d)),
+    [setDraft],
+  )
+  const detect = useCallback(async () => {
+    setPaletteLoading(true)
+    try {
+      const p = await api.get<PaletteSuggestion>(`/cards/${card.id}/palette`)
+      setPalette(p)
+      return p
+    } catch {
+      return undefined
+    } finally {
+      setPaletteLoading(false)
+    }
+  }, [card.id])
+  const logo = card.assets.logo
+  useEffect(() => {
+    if (logo) void detect()
+  }, [logo, detect])
+  // A newly uploaded logo proposes its palette by default; the user can still change every colour.
+  const onLogoUploaded = async () => {
+    const p = await detect()
+    if (p?.primary && !colorsLocked) {
+      applyPalette(p)
+      toast(t('palette.autoApplied'))
+    }
+  }
 
   const preview = useMemo(
     () => previewOf({ ...card, ...draft, slug: draft.slug || undefined, video_url: draft.video_url || undefined }, t('editor.consentPreview'), site?.wallet ?? { apple: false, google: false }),
@@ -78,8 +113,21 @@ export function EditorTab({ card, draft, setDraft, onCardChange }: { card: Card;
             </Panel>
           </div>
         )}
-        {section === 'media' && <MediaSection card={card} draft={draft} setData={setData} onCardChange={onCardChange} />}
-        {section === 'design' && <DesignSection card={card} draft={draft} set={set} />}
+        {section === 'media' && <MediaSection card={card} draft={draft} setData={setData} onCardChange={onCardChange} onLogoUploaded={onLogoUploaded} />}
+        {section === 'design' && (
+          <div className="grid gap-4">
+            <DesignLinkPanel card={card} draft={draft} onCardChange={onCardChange} />
+            <PalettePanel
+              palette={palette}
+              loading={paletteLoading}
+              disabled={colorsLocked}
+              current={{ color1: draft.color1, color2: draft.color2, accent: draft.accent_color }}
+              onApply={applyPalette}
+              onDetect={() => void detect()}
+            />
+            <DesignSection card={card} draft={draft} set={set} />
+          </div>
+        )}
         {section === 'options' && <OptionsSection draft={draft} setData={setData} />}
       </div>
       <div className="xl:sticky xl:top-6 xl:self-start">
@@ -168,9 +216,9 @@ function IdentitySection({ draft, setData, set, card }: { draft: Draft; setData:
   )
 }
 
-const IMAGE_KINDS = ['avatar', 'logo', 'banner', 'welcome'] as const
+const IMAGE_KINDS = ['avatar', 'logo', 'logo_dark', 'banner', 'welcome'] as const
 
-function ImageSlot({ card, kind, onCardChange }: { card: Card; kind: (typeof IMAGE_KINDS)[number]; onCardChange: (c: Card) => void }) {
+function ImageSlot({ card, kind, onCardChange, onUploaded }: { card: Card; kind: (typeof IMAGE_KINDS)[number]; onCardChange: (c: Card) => void; onUploaded?: () => void }) {
   const { t } = useTranslation()
   const toast = useToast()
   const confirm = useConfirm()
@@ -178,7 +226,7 @@ function ImageSlot({ card, kind, onCardChange }: { card: Card; kind: (typeof IMA
   const site = useSite()
   const [busy, setBusy] = useState(false)
   const url = card.assets[kind]
-  const brandLogo = kind === 'logo' && card.brand?.lock_logo && card.brand.logo_url
+  const brandLogo = (kind === 'logo' || kind === 'logo_dark') && card.brand?.lock_logo && card.brand.logo_url
 
   async function upload(f: File) {
     if (site && f.size > site.max_upload_bytes) {
@@ -189,6 +237,7 @@ function ImageSlot({ card, kind, onCardChange }: { card: Card; kind: (typeof IMA
     try {
       onCardChange(await api.upload<Card>(`/cards/${card.id}/images/${kind}`, f))
       toast(t('editor.imageSaved'))
+      onUploaded?.()
     } catch (e) {
       toast(errMsg(e), 'danger')
     } finally {
@@ -206,7 +255,7 @@ function ImageSlot({ card, kind, onCardChange }: { card: Card; kind: (typeof IMA
 
   return (
     <div className="flex items-center gap-4 rounded-xl border border-line p-3">
-      <div className={cx('img-thumb', kind === 'banner' || kind === 'welcome' ? 'img-thumb-wide' : kind === 'avatar' && 'img-thumb-round')}>{url ? <img src={url} alt="" /> : <IconImage size={20} className="text-muted" />}</div>
+      <div className={cx('img-thumb', kind === 'banner' || kind === 'welcome' ? 'img-thumb-wide' : kind === 'avatar' ? 'img-thumb-round' : kind === 'logo_dark' ? 'img-thumb-logo img-thumb-dark' : 'img-thumb-logo')}>{url ? <img src={url} alt="" /> : <IconImage size={20} className="text-muted" />}</div>
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-2 text-sm font-medium">
           {t('editor.images.' + kind)}
@@ -231,7 +280,19 @@ function ImageSlot({ card, kind, onCardChange }: { card: Card; kind: (typeof IMA
   )
 }
 
-function MediaSection({ card, draft, setData, onCardChange }: { card: Card; draft: Draft; setData: (p: Partial<CardData>) => void; onCardChange: (c: Card) => void }) {
+function MediaSection({
+  card,
+  draft,
+  setData,
+  onCardChange,
+  onLogoUploaded,
+}: {
+  card: Card
+  draft: Draft
+  setData: (p: Partial<CardData>) => void
+  onCardChange: (c: Card) => void
+  onLogoUploaded: () => void
+}) {
   const { t } = useTranslation()
   const legacy = draft.theme === 'legacy'
   const av = draft.data.avatar_extra ?? {}
@@ -242,7 +303,7 @@ function MediaSection({ card, draft, setData, onCardChange }: { card: Card; draf
       <Panel title={t('editor.images.title')} description={t('editor.images.hint')}>
         <div className="grid gap-3">
           {IMAGE_KINDS.filter((k) => k !== 'welcome' || legacy || card.assets.welcome).map((k) => (
-            <ImageSlot key={k} card={card} kind={k} onCardChange={onCardChange} />
+            <ImageSlot key={k} card={card} kind={k} onCardChange={onCardChange} onUploaded={k === 'logo' ? onLogoUploaded : undefined} />
           ))}
         </div>
       </Panel>
@@ -325,9 +386,21 @@ function DesignSection({ card, draft, set }: { card: Card; draft: Draft; set: <K
             ))}
           </div>
         )}
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-3">
           <ColorField label={t('editor.color1')} value={draft.color1} onChange={(v) => set('color1', v)} disabled={b?.lock_colors} />
           <ColorField label={t('editor.color2')} value={draft.color2} onChange={(v) => set('color2', v)} disabled={b?.lock_colors} />
+          <ColorField label={t('editor.accent')} value={draft.accent_color || draft.color1} onChange={(v) => set('accent_color', v)} disabled={b?.lock_colors} />
+        </div>
+        <div className="mt-3 grid gap-2 text-xs text-muted">
+          <span className="flex flex-wrap items-center gap-2">
+            {t('palette.whiteOnPrimary')} <ContrastBadge fg="#ffffff" bg={draft.color1} />
+          </span>
+          <span className="flex flex-wrap items-center gap-2">
+            {t('palette.primaryOnWhite')} <ContrastBadge fg={draft.color1} bg="#ffffff" />
+          </span>
+          <span className="flex flex-wrap items-center gap-2">
+            {t('palette.accentOnWhite')} <ContrastBadge fg={draft.accent_color || draft.color1} bg="#ffffff" min={3} />
+          </span>
         </div>
       </Panel>
       <Panel title={t('editor.appearance')}>

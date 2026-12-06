@@ -75,6 +75,12 @@ type ContactCard struct {
 	ColorMode      string          `json:"color_mode"`
 	Color1         string          `json:"color1"`
 	Color2         string          `json:"color2"`
+	AccentColor    string          `json:"accent_color"`
+	QRStyle        json.RawMessage `json:"qr_style"`
+	DesignID       *uuid.UUID      `json:"design_id,omitempty"`
+	DesignName     string          `json:"design_name,omitempty"`
+	LogoDarkPath   *string         `json:"-"`
+	VbgOptions     json.RawMessage `json:"vbg_options"`
 	Data           json.RawMessage `json:"data"`
 	Wallet         json.RawMessage `json:"wallet"`
 	Profile        CardProfile     `json:"profile"`

@@ -17,6 +17,7 @@ const Login = lazy(() => import('./site/Login'))
 const AppLayout = lazy(() => import('./app/AppLayout'))
 const Dashboard = lazy(() => import('./app/Dashboard'))
 const CardsList = lazy(() => import('./app/CardsList'))
+const DesignsPage = lazy(() => import('./app/designs/DesignsPage'))
 const CardWorkspace = lazy(() => import('./app/CardWorkspace'))
 const Leads = lazy(() => import('./app/Leads'))
 const AnalyticsPage = lazy(() => import('./app/AnalyticsPage'))
@@ -97,6 +98,7 @@ const router = createBrowserRouter(
         <Route path="cards" element={<CardsList />} />
         <Route path="cards/:cardId" element={<CardWorkspace />} />
         <Route path="cards/:cardId/:tab" element={<CardWorkspace />} />
+        <Route path="designs" element={<DesignsPage />} />
         <Route path="leads" element={<Leads />} />
         <Route path="analytics" element={<AnalyticsPage />} />
         <Route path="directory" element={<Directory />} />

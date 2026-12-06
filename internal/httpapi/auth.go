@@ -114,7 +114,7 @@ func (s *Server) handleMagicLinkRequest(w http.ResponseWriter, r *http.Request) 
 	s.sendMail(auth.Message{
 		To:      u.Email,
 		Subject: subject,
-		HTML:    emailLayout(subject, intro, tr(lang, "Se connecter", "Sign in"), link, tr(lang, "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.", "If you did not request this, you can ignore this e-mail.")),
+		HTML:    s.emailLayout(lang, subject, intro, tr(lang, "Se connecter", "Sign in"), link, tr(lang, "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.", "If you did not request this, you can ignore this e-mail.")),
 		Text:    intro + "\n\n" + link,
 	}, "magic_link")
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -216,7 +216,7 @@ func (s *Server) handleInviteConsume(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/login?error=rate", http.StatusSeeOther)
 		return
 	}
-	u, orgID, err := s.store.AcceptInvitation(r.Context(), auth.HashToken(r.PostFormValue("token")))
+	u, orgID, cards, err := s.store.AcceptInvitationCards(r.Context(), auth.HashToken(r.PostFormValue("token")))
 	if err != nil {
 		http.Redirect(w, r, "/login?error=invite", http.StatusSeeOther)
 		return
@@ -228,6 +228,9 @@ func (s *Server) handleInviteConsume(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.WithContext(withUserCtx(r.Context(), u))
 	s.audit(ctx, "invitation.accepted", "organization", orgID.String(), &orgID, nil)
+	for _, id := range cards {
+		s.audit(ctx, "card.assigned", "card", id.String(), &orgID, map[string]interface{}{"owner": u.ID.String(), "via": "invitation"})
+	}
 	http.Redirect(w, r, "/app?welcome=1", http.StatusSeeOther)
 }
 
@@ -267,16 +270,22 @@ func (s *Server) renderAuthPage(w http.ResponseWriter, lang string, p authPage) 
 	_, _ = w.Write([]byte(b.String()))
 }
 
-// emailLayout renders a simple, client-compatible transactional e-mail.
-func emailLayout(title, intro, button, link, footer string) string {
-	e := html.EscapeString
-	return `<!DOCTYPE html><html><body style="margin:0;padding:0;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;">` +
-		`<table width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:32px 0;"><tr><td align="center">` +
-		`<table width="520" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;padding:32px;max-width:92%;">` +
-		`<tr><td style="font-size:20px;font-weight:bold;color:#1d4ed8;padding-bottom:16px;">WebCard</td></tr>` +
-		`<tr><td style="font-size:18px;font-weight:bold;color:#0f172a;padding-bottom:12px;">` + e(title) + `</td></tr>` +
-		`<tr><td style="font-size:15px;line-height:22px;color:#334155;padding-bottom:24px;">` + strings.ReplaceAll(e(intro), "\n", "<br>") + `</td></tr>` +
-		`<tr><td><a href="` + e(link) + `" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:8px;">` + e(button) + `</a></td></tr>` +
-		`<tr><td style="font-size:12px;line-height:18px;color:#64748b;padding-top:24px;">` + e(footer) + `<br><br>` + e(link) + `</td></tr>` +
-		`</table></td></tr></table></body></html>`
+// emailLayout renders a short branded transactional e-mail (magic links, notifications).
+func (s *Server) emailLayout(lang, title, intro, button, link, footer string) string {
+	company := s.cfg.LegalCompany
+	if company == "" {
+		company = "Genevois Informatique"
+	}
+	return brandedMail{Lang: lang, Company: company, Address: s.cfg.LegalAddress, Title: title, Preheader: intro,
+		Paras: paragraphs(intro), Button: button, Link: link, Footer: footer}.HTML()
+}
+
+func paragraphs(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, "\n") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }

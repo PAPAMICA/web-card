@@ -16,6 +16,7 @@ type OrgBrand struct {
 	Company     string `json:"company,omitempty"`
 	Website     string `json:"website,omitempty"`
 	LogoURL     string `json:"logo_url,omitempty"`
+	LogoDarkURL string `json:"logo_dark_url,omitempty"`
 	LegalFooter string `json:"legal_footer,omitempty"`
 	// Locks force the corresponding fields on every member card.
 	LockTheme   bool `json:"lock_theme,omitempty"`

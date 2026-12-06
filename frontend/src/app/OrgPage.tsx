@@ -121,7 +121,11 @@ export function InvitationsTable({ list, onResend, onRevoke, showOrg }: { list: 
       <tbody>
         {list.map((i) => (
           <tr key={i.id}>
-            <td className="font-medium">{i.email}</td>
+            <td>
+              <span className="font-medium">{i.email}</span>
+              {(i.cards?.length ?? 0) > 0 && <p className="text-xs text-muted">{t('invitations.withCards', { count: i.cards.length, list: i.cards.map((c) => c.label || c.public_id).join(', ') })}</p>}
+              {i.locale && <span className="text-xs uppercase text-muted">{i.locale}</span>}
+            </td>
             {showOrg && <td>{i.organization_name}</td>}
             <td>
               <RoleBadge role={i.role} />
@@ -329,8 +333,9 @@ export function BrandEditor({ orgId }: { orgId: string }) {
   async function save() {
     setBusy('save')
     try {
-      const { logo_url: _l, ...rest } = b
+      const { logo_url: _l, logo_dark_url: _d, ...rest } = b
       void _l
+      void _d
       setB(await api.put<Brand>(`/orgs/${orgId}/brand`, rest))
       toast(t('brand.saved'))
     } catch (e) {
@@ -367,46 +372,52 @@ export function BrandEditor({ orgId }: { orgId: string }) {
             <Input label={t('editor.website')} value={b.website ?? ''} maxLength={200} placeholder="https://…" onChange={(e) => up({ website: e.target.value })} />
           </div>
           <Textarea label={t('brand.legalFooter')} hint={t('brand.legalFooterHint')} rows={2} maxLength={600} value={b.legal_footer ?? ''} onChange={(e) => up({ legal_footer: e.target.value })} />
-          <div className="flex items-center gap-4 rounded-xl border border-line p-3">
-            <div className="img-thumb">{b.logo_url ? <img src={b.logo_url} alt="" /> : <IconBuilding size={20} className="text-muted" />}</div>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">{t('brand.logo')}</p>
-              <p className="text-xs text-muted">{t('brand.logoHint')}</p>
-            </div>
-            <FileButton
-              accept="image/png,image/jpeg,image/webp"
-              loading={busy === 'logo'}
-              onFile={async (f) => {
-                setBusy('logo')
-                try {
-                  setB(await api.upload<Brand>(`/orgs/${orgId}/brand/logo`, f))
-                } catch (e) {
-                  toast(errMsg(e), 'danger')
-                } finally {
-                  setBusy('')
-                }
-              }}
-            >
-              <IconUpload size={16} />
-              {t('editor.upload')}
-            </FileButton>
-            {b.logo_url && (
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-label={t('common.remove')}
-                onClick={async () => {
-                  try {
-                    setB(await api.del<Brand>(`/orgs/${orgId}/brand/logo`))
-                  } catch (e) {
-                    toast(errMsg(e), 'danger')
-                  }
-                }}
-              >
-                <IconTrash size={16} />
-              </Button>
-            )}
-          </div>
+          {(['light', 'dark'] as const).map((variant) => {
+            const url = variant === 'dark' ? b.logo_dark_url : b.logo_url
+            const q = variant === 'dark' ? '?variant=dark' : ''
+            return (
+              <div key={variant} className="flex items-center gap-4 rounded-xl border border-line p-3">
+                <div className={variant === 'dark' ? 'img-thumb img-thumb-logo img-thumb-dark' : 'img-thumb img-thumb-logo'}>{url ? <img src={url} alt="" /> : <IconBuilding size={20} className="text-muted" />}</div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium">{variant === 'dark' ? t('brand.logoDark') : t('brand.logo')}</p>
+                  <p className="text-xs text-muted">{variant === 'dark' ? t('brand.logoDarkHint') : t('brand.logoHint')}</p>
+                </div>
+                <FileButton
+                  accept="image/png,image/jpeg,image/webp"
+                  loading={busy === 'logo-' + variant}
+                  onFile={async (f) => {
+                    setBusy('logo-' + variant)
+                    try {
+                      setB(await api.upload<Brand>(`/orgs/${orgId}/brand/logo${q}`, f))
+                    } catch (e) {
+                      toast(errMsg(e), 'danger')
+                    } finally {
+                      setBusy('')
+                    }
+                  }}
+                >
+                  <IconUpload size={16} />
+                  {t('editor.upload')}
+                </FileButton>
+                {url && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={t('common.remove')}
+                    onClick={async () => {
+                      try {
+                        setB(await api.del<Brand>(`/orgs/${orgId}/brand/logo${q}`))
+                      } catch (e) {
+                        toast(errMsg(e), 'danger')
+                      }
+                    }}
+                  >
+                    <IconTrash size={16} />
+                  </Button>
+                )}
+              </div>
+            )
+          })}
         </div>
       </Panel>
       <div className="grid content-start gap-6">

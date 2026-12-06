@@ -30,7 +30,7 @@ import { EmbedTab } from './tools/EmbedTab'
 import { CardAnalyticsTab } from './tools/CardAnalyticsTab'
 import { SettingsTab } from './tools/SettingsTab'
 
-export type Draft = Pick<Card, 'label' | 'theme' | 'color_mode' | 'color1' | 'color2' | 'font_family' | 'profile' | 'data' | 'wallet'> & { slug: string; video_url: string }
+export type Draft = Pick<Card, 'label' | 'theme' | 'color_mode' | 'color1' | 'color2' | 'accent_color' | 'font_family' | 'profile' | 'data' | 'wallet'> & { slug: string; video_url: string }
 
 export function draftOf(c: Card): Draft {
   return {
@@ -39,6 +39,7 @@ export function draftOf(c: Card): Draft {
     color_mode: c.color_mode || 'light',
     color1: c.color1,
     color2: c.color2,
+    accent_color: c.accent_color ?? '',
     font_family: c.font_family,
     profile: c.profile,
     data: c.data,
@@ -160,10 +161,10 @@ export default function CardWorkspace({ admin }: { admin?: boolean }) {
       <Tabs value={current} onChange={(v) => nav(v === 'edit' ? base : `${base}/${v}`)} items={items} />
       {dirty && current !== 'edit' && <p className="mb-4 text-sm text-amber-700">{t('workspace.unsavedHint')}</p>}
       {current === 'edit' && <EditorTab card={card} draft={draft} setDraft={setDraft} onCardChange={setCard} />}
-      {current === 'share' && <ShareTab card={card} />}
+      {current === 'share' && <ShareTab card={card} onCardChange={setCard} />}
       {current === 'signature' && <SignatureTab card={card} />}
       {current === 'wallet' && <WalletTab card={card} draft={draft} setDraft={setDraft} />}
-      {current === 'backgrounds' && <BackgroundTab card={card} />}
+      {current === 'backgrounds' && <BackgroundTab card={card} onCardChange={setCard} />}
       {current === 'nfc' && <NfcTab card={card} />}
       {current === 'embed' && <EmbedTab card={card} />}
       {current === 'analytics' && <CardAnalyticsTab card={card} />}

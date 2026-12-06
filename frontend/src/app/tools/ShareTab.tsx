@@ -1,50 +1,46 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import QRCodeStyling, { type Options } from 'qr-code-styling'
 import { IconDownload, IconMail, IconMessage, IconShare } from '../../components/icons'
-import { AButton, Button, ColorField, CopyField, ErrorBox, Field, FileButton, Loading, Panel, Segmented, Select, Toggle } from '../../components/ui'
+import { AButton, Alert, Badge, Button, ColorField, CopyField, ErrorBox, Field, Loading, Panel, Segmented, Select, Toggle, useErrorMessage, useToast } from '../../components/ui'
 import { api } from '../../lib/api'
 import { displayName } from '../../lib/card'
-import { useAsync } from '../../lib/hooks'
-import type { Card, ShareInfo } from '../../lib/types'
-
-type QrStyle = {
-  dots: 'square' | 'rounded' | 'dots' | 'classy' | 'classy-rounded' | 'extra-rounded'
-  corners: 'square' | 'extra-rounded' | 'dot'
-  cornerDots: 'square' | 'dot'
-  color: string
-  color2: string
-  gradient: boolean
-  background: string
-  transparent: boolean
-  logo: 'none' | 'logo' | 'avatar' | 'custom'
-  margin: number
-}
+import { contrast, qrReadable } from '../../lib/color'
+import { useAsync, useDebounced } from '../../lib/hooks'
+import type { Card, QrStyle, ShareInfo } from '../../lib/types'
 
 const DEFAULT_STYLE: QrStyle = {
   dots: 'rounded',
   corners: 'extra-rounded',
   cornerDots: 'dot',
   color: '#0f172a',
-  color2: '#1d4ed8',
-  gradient: false,
+  color2: '#0f172a',
+  gradient: 'none',
+  eyeFrame: '#0f172a',
+  eyeCenter: '#0f172a',
   background: '#ffffff',
   transparent: false,
   logo: 'none',
   margin: 12,
 }
 
-function loadStyle(id: string, card: Card): QrStyle {
-  try {
-    const raw = localStorage.getItem('wc_qr_' + id)
-    if (raw) return { ...DEFAULT_STYLE, ...(JSON.parse(raw) as Partial<QrStyle>), logo: 'none' }
-  } catch {
-    /* ignore corrupted preferences */
+function initialStyle(card: Card): QrStyle {
+  const saved = card.qr_style ?? {}
+  const base = contrast(card.color1 || '', '#ffffff') >= 4.5 ? card.color1 : DEFAULT_STYLE.color
+  const color = saved.color || base
+  const legacyGradient = (saved as { gradient?: unknown }).gradient === true ? 'linear' : undefined
+  return {
+    ...DEFAULT_STYLE,
+    ...saved,
+    color,
+    color2: saved.color2 || color,
+    eyeFrame: saved.eyeFrame || color,
+    eyeCenter: saved.eyeCenter || color,
+    gradient: legacyGradient ?? (saved.gradient as QrStyle['gradient']) ?? 'none',
+    logo: saved.logo === 'logo' || saved.logo === 'avatar' ? saved.logo : 'none',
   }
-  return { ...DEFAULT_STYLE, color: card.color1 || DEFAULT_STYLE.color, color2: card.color2 || DEFAULT_STYLE.color2 }
 }
 
-export function ShareTab({ card }: { card: Card }) {
+export function ShareTab({ card, onCardChange }: { card: Card; onCardChange: (c: Card) => void }) {
   const { t } = useTranslation()
   const share = useAsync(() => api.get<ShareInfo>(`/cards/${card.id}/share`), [card.id, card.slug])
   if (share.loading && !share.data) return <Loading />
@@ -92,77 +88,77 @@ export function ShareTab({ card }: { card: Card }) {
           </div>
         </Panel>
       </div>
-      <QrDesigner card={card} data={s.qr_url} />
+      <QrDesigner card={card} data={s.qr_url} onSaved={(qr_style) => onCardChange({ ...card, qr_style })} />
     </div>
   )
 }
 
-function QrDesigner({ card, data }: { card: Card; data: string }) {
+function QrDesigner({ card, data, onSaved }: { card: Card; data: string; onSaved: (s: QrStyle) => void }) {
   const { t } = useTranslation()
-  const box = useRef<HTMLDivElement>(null)
-  const qr = useRef<QRCodeStyling | null>(null)
-  const [st, setSt] = useState<QrStyle>(() => loadStyle(card.id, card))
-  const [custom, setCustom] = useState('')
+  const toast = useToast()
+  const errMsg = useErrorMessage()
+  const [st, setSt] = useState<QrStyle>(() => initialStyle(card))
+  const [saved, setSaved] = useState(() => JSON.stringify(initialStyle(card)))
+  const [sameEyes, setSameEyes] = useState(() => st.eyeFrame === st.color && st.eyeCenter === st.color)
   const [size, setSize] = useState(1024)
-  const up = (p: Partial<QrStyle>) => setSt((s) => ({ ...s, ...p }))
+  const [busy, setBusy] = useState(false)
+  const [broken, setBroken] = useState(false)
+  const up = (p: Partial<QrStyle>) =>
+    setSt((s) => {
+      const n = { ...s, ...p }
+      if (sameEyes) {
+        n.eyeFrame = n.color
+        n.eyeCenter = n.color
+      }
+      if (n.gradient === 'none') n.color2 = n.color
+      return n
+    })
 
-  useEffect(() => {
-    const { logo: _logo, ...persist } = st
-    void _logo
-    localStorage.setItem('wc_qr_' + card.id, JSON.stringify(persist))
-  }, [st, card.id])
+  const json = JSON.stringify(st)
+  const debounced = useDebounced(json, 250)
+  const bg = st.transparent ? '#ffffff' : st.background
+  const inks = [st.color, st.gradient !== 'none' ? st.color2 : st.color, st.eyeFrame, st.eyeCenter]
+  const readable = qrReadable(inks, bg)
+  const worst = Math.min(...inks.map((c) => contrast(c, bg)))
+  const url = (ext: 'png' | 'svg', extra: string) => `/api/cards/${card.id}/qr.${ext}?style=${encodeURIComponent(debounced)}&${extra}`
+  useEffect(() => setBroken(false), [debounced])
 
-  const image = st.logo === 'logo' ? card.assets.logo || card.brand?.logo_url : st.logo === 'avatar' ? card.assets.avatar : st.logo === 'custom' ? custom : undefined
-
-  const options = (w: number, type: 'canvas' | 'svg'): Options => ({
-    width: w,
-    height: w,
-    type,
-    data,
-    margin: Math.round((st.margin * w) / 300),
-    qrOptions: { errorCorrectionLevel: image ? 'H' : 'M' },
-    image: image || undefined,
-    imageOptions: { crossOrigin: 'anonymous', margin: Math.round(w / 100), hideBackgroundDots: true, imageSize: 0.35 },
-    dotsOptions: st.gradient
-      ? { type: st.dots, gradient: { type: 'linear', rotation: Math.PI / 4, colorStops: [{ offset: 0, color: st.color }, { offset: 1, color: st.color2 }] } }
-      : { type: st.dots, color: st.color },
-    cornersSquareOptions: { type: st.corners, color: st.gradient ? st.color2 : st.color },
-    cornersDotOptions: { type: st.cornerDots, color: st.color },
-    backgroundOptions: { color: st.transparent ? 'transparent' : st.background },
-  })
-
-  useEffect(() => {
-    const el = box.current
-    if (!el) return
-    if (!qr.current) {
-      qr.current = new QRCodeStyling(options(280, 'canvas'))
-      el.replaceChildren()
-      qr.current.append(el)
-    } else {
-      qr.current.update(options(280, 'canvas'))
+  async function save() {
+    setBusy(true)
+    try {
+      await api.put(`/cards/${card.id}/qr-style`, st)
+      setSaved(json)
+      onSaved(st)
+      toast(t('qr.saved'))
+    } catch (e) {
+      toast(errMsg(e), 'danger')
+    } finally {
+      setBusy(false)
     }
-  })
-
-  async function download(ext: 'png' | 'svg') {
-    const q = new QRCodeStyling(options(ext === 'svg' ? 1024 : size, ext === 'svg' ? 'svg' : 'canvas'))
-    await q.download({ name: 'qr-' + (card.slug || card.public_id), extension: ext })
   }
 
   const dotTypes: QrStyle['dots'][] = ['square', 'rounded', 'dots', 'classy', 'classy-rounded', 'extra-rounded']
+  const hasLogo = Boolean(card.assets.logo || card.brand?.logo_url)
   return (
     <Panel title={t('qr.title')} description={t('qr.hint')}>
       <div className="grid gap-5 sm:grid-cols-[auto_1fr]">
         <div className="grid content-start justify-items-center gap-3">
-          <div ref={box} className="qr-box" aria-label={t('card.qrAlt')} role="img" />
+          <div className="qr-box">
+            {readable ? (
+              <img src={url('png', 'size=560')} alt={t('card.qrAlt')} width={280} height={280} onError={() => setBroken(true)} className={broken ? 'opacity-30' : ''} />
+            ) : (
+              <div className="qr-placeholder">{t('qr.unreadable')}</div>
+            )}
+          </div>
           <div className="flex flex-wrap justify-center gap-2">
-            <Button size="sm" onClick={() => void download('png')}>
+            <AButton size="sm" href={readable ? url('png', `size=${size}&download=1`) : undefined} aria-disabled={!readable} download>
               <IconDownload size={16} />
               PNG
-            </Button>
-            <Button size="sm" variant="secondary" onClick={() => void download('svg')}>
+            </AButton>
+            <AButton size="sm" variant="secondary" href={readable ? url('svg', 'download=1') : undefined} aria-disabled={!readable} download>
               <IconDownload size={16} />
               SVG
-            </Button>
+            </AButton>
           </div>
           <Select
             aria-label={t('qr.size')}
@@ -170,6 +166,10 @@ function QrDesigner({ card, data }: { card: Card; data: string }) {
             onChange={(e) => setSize(Number(e.target.value))}
             options={[512, 1024, 2048].map((n) => ({ value: String(n), label: `PNG ${n}×${n}` }))}
           />
+          <Button onClick={save} loading={busy} disabled={!readable || saved === json}>
+            {saved === json ? t('qr.isSaved') : t('qr.save')}
+          </Button>
+          <p className="max-w-[17rem] text-center text-xs text-muted">{t('qr.saveHint')}</p>
         </div>
         <div className="grid content-start gap-4">
           <Select label={t('qr.dots')} value={st.dots} onChange={(e) => up({ dots: e.target.value as QrStyle['dots'] })} options={dotTypes.map((d) => ({ value: d, label: t('qr.dotTypes.' + d) }))} />
@@ -187,40 +187,55 @@ function QrDesigner({ card, data }: { card: Card; data: string }) {
               options={(['square', 'dot'] as const).map((d) => ({ value: d, label: t('qr.cornerTypes.' + d) }))}
             />
           </div>
-          <Toggle label={t('qr.gradient')} checked={st.gradient} onChange={(v) => up({ gradient: v })} />
+          <Field label={t('qr.fill')}>
+            <Segmented
+              value={st.gradient}
+              onChange={(v) => up({ gradient: v, color2: v === 'none' ? st.color : st.color2 === st.color ? card.color2 || st.color : st.color2 })}
+              items={[
+                { id: 'none', label: t('qr.solid') },
+                { id: 'linear', label: t('qr.linear') },
+                { id: 'radial', label: t('qr.radial') },
+              ]}
+            />
+          </Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <ColorField label={st.gradient ? t('qr.colorStart') : t('qr.color')} value={st.color} onChange={(v) => up({ color: v })} />
-            {st.gradient && <ColorField label={t('qr.colorEnd')} value={st.color2} onChange={(v) => up({ color2: v })} />}
-            {!st.transparent && <ColorField label={t('qr.background')} value={st.background} onChange={(v) => up({ background: v })} />}
+            <ColorField label={st.gradient !== 'none' ? t('qr.dotsStart') : t('qr.dotsColor')} value={st.color} onChange={(v) => up({ color: v })} />
+            {st.gradient !== 'none' && <ColorField label={t('qr.dotsEnd')} value={st.color2} onChange={(v) => up({ color2: v })} />}
           </div>
+          <Toggle
+            label={t('qr.sameEyes')}
+            checked={sameEyes}
+            onChange={(v) => {
+              setSameEyes(v)
+              if (v) setSt((s) => ({ ...s, eyeFrame: s.color, eyeCenter: s.color }))
+            }}
+          />
+          {!sameEyes && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <ColorField label={t('qr.eyeFrame')} value={st.eyeFrame} onChange={(v) => up({ eyeFrame: v })} />
+              <ColorField label={t('qr.eyeCenter')} value={st.eyeCenter} onChange={(v) => up({ eyeCenter: v })} />
+            </div>
+          )}
+          <div className="grid gap-4 sm:grid-cols-2">{!st.transparent && <ColorField label={t('qr.background')} value={st.background} onChange={(v) => up({ background: v })} />}</div>
           <Toggle label={t('qr.transparent')} checked={st.transparent} onChange={(v) => up({ transparent: v })} />
-          <Field label={t('qr.logo')}>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+            {t('qr.contrast')}
+            <Badge tone={readable ? (worst >= 4.5 ? 'success' : 'warning') : 'danger'}>
+              {t('palette.ratio', { ratio: worst.toFixed(1) })} · {readable ? (worst >= 4.5 ? t('qr.good') : t('qr.fair')) : t('qr.bad')}
+            </Badge>
+          </div>
+          {!readable && <Alert tone="warning">{t('qr.unreadableHint')}</Alert>}
+          <Field label={t('qr.logo')} hint={t('qr.logoHint')}>
             <Segmented
               value={st.logo}
               onChange={(v) => up({ logo: v })}
               items={[
                 { id: 'none', label: t('qr.logoNone') },
-                ...(card.assets.logo || card.brand?.logo_url ? [{ id: 'logo' as const, label: t('qr.logoLogo') }] : []),
+                ...(hasLogo ? [{ id: 'logo' as const, label: t('qr.logoLogo') }] : []),
                 ...(card.assets.avatar ? [{ id: 'avatar' as const, label: t('qr.logoAvatar') }] : []),
-                { id: 'custom', label: t('qr.logoCustom') },
               ]}
             />
           </Field>
-          {st.logo === 'custom' && (
-            <div>
-              <FileButton
-                accept="image/png,image/jpeg,image/webp"
-                onFile={(f) => {
-                  const r = new FileReader()
-                  r.onload = () => setCustom(String(r.result))
-                  r.readAsDataURL(f)
-                }}
-              >
-                {t('qr.chooseLogo')}
-              </FileButton>
-              <p className="field-hint mt-1">{t('qr.customHint')}</p>
-            </div>
-          )}
           <Field label={t('qr.margin', { value: st.margin })}>
             <input type="range" min={0} max={40} value={st.margin} onChange={(e) => up({ margin: Number(e.target.value) })} className="w-full accent-brand-600" />
           </Field>
@@ -228,8 +243,9 @@ function QrDesigner({ card, data }: { card: Card; data: string }) {
             variant="ghost"
             size="sm"
             onClick={() => {
-              setSt({ ...DEFAULT_STYLE, color: card.color1, color2: card.color2 })
-              setCustom('')
+              const base = contrast(card.color1, '#ffffff') >= 4.5 ? card.color1 : DEFAULT_STYLE.color
+              setSameEyes(true)
+              setSt({ ...DEFAULT_STYLE, color: base, color2: base, eyeFrame: base, eyeCenter: base })
             }}
           >
             {t('qr.reset')}

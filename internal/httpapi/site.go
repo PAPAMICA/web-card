@@ -106,7 +106,7 @@ func (s *Server) handleContactForm(w http.ResponseWriter, r *http.Request) {
 		s.sendMail(auth.Message{
 			To:      s.cfg.NotifyEmail,
 			Subject: "[WebCard] Message de " + body.Name,
-			HTML:    emailLayout("Nouveau message de contact", fmt.Sprintf("De : %s <%s>\nSujet : %s\n\n%s", body.Name, body.Email, body.Subject, body.Message), "Ouvrir l'administration", s.cfg.PublicBaseURL+"/admin/messages", "Message envoyé depuis le formulaire de contact du site."),
+			HTML:    s.emailLayout("fr", "Nouveau message de contact", fmt.Sprintf("De : %s <%s>\nSujet : %s\n\n%s", body.Name, body.Email, body.Subject, body.Message), "Ouvrir l'administration", s.cfg.PublicBaseURL+"/admin/messages", "Message envoyé depuis le formulaire de contact du site."),
 			Text:    fmt.Sprintf("De : %s <%s>\nSujet : %s\n\n%s", body.Name, body.Email, body.Subject, body.Message),
 			ReplyTo: body.Email,
 		}, "contact_notification")
@@ -166,7 +166,7 @@ func (s *Server) handleAccessRequest(w http.ResponseWriter, r *http.Request) {
 		s.sendMail(auth.Message{
 			To:      s.cfg.NotifyEmail,
 			Subject: "[WebCard] Demande d'accès : " + body.Company,
-			HTML:    emailLayout("Nouvelle demande d'accès", text, "Traiter la demande", s.cfg.PublicBaseURL+"/admin/requests", "Demande envoyée depuis le site WebCard."),
+			HTML:    s.emailLayout("fr", "Nouvelle demande d'accès", text, "Traiter la demande", s.cfg.PublicBaseURL+"/admin/requests", "Demande envoyée depuis le site WebCard."),
 			Text:    text,
 			ReplyTo: body.Email,
 		}, "access_request_notification")
@@ -175,7 +175,7 @@ func (s *Server) handleAccessRequest(w http.ResponseWriter, r *http.Request) {
 	s.sendMail(auth.Message{
 		To:      body.Email,
 		Subject: tr(lang, "Votre demande d'accès à WebCard", "Your WebCard access request"),
-		HTML: emailLayout(tr(lang, "Demande bien reçue", "Request received"),
+		HTML: s.emailLayout(lang, tr(lang, "Demande bien reçue", "Request received"),
 			tr(lang, "Merci ! Votre demande d'accès à WebCard a bien été reçue. L'équipe de "+s.cfg.LegalCompany+" revient vers vous rapidement avec une invitation.",
 				"Thank you! Your WebCard access request has been received. The "+s.cfg.LegalCompany+" team will get back to you shortly with an invitation."),
 			tr(lang, "Découvrir WebCard", "Discover WebCard"), s.cfg.PublicBaseURL+map[string]string{"fr": "/", "en": "/en"}[lang],

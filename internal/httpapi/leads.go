@@ -130,7 +130,7 @@ func (s *Server) notifyLead(c *models.ContactCard, d carddata.Data, payload map[
 	s.sendMail(auth.Message{
 		To:      c.OwnerEmail,
 		Subject: "Nouveau contact reçu via votre carte " + name,
-		HTML:    emailLayout("Nouveau contact", "Une personne vous a laissé ses coordonnées depuis votre carte WebCard :\n\n"+strings.Join(lines, "\n"), "Voir mes contacts", s.cfg.PublicBaseURL+"/app/leads", "Vous recevez ce message car le formulaire de contact est activé sur votre carte."),
+		HTML:    s.emailLayout("fr", "Nouveau contact", "Une personne vous a laissé ses coordonnées depuis votre carte WebCard :\n\n"+strings.Join(lines, "\n"), "Voir mes contacts", s.cfg.PublicBaseURL+"/app/leads", "Vous recevez ce message car le formulaire de contact est activé sur votre carte."),
 		Text:    strings.Join(lines, "\n"),
 		ReplyTo: func() string { e, _ := payload["email"].(string); return e }(),
 	}, "lead_notification")

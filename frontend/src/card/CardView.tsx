@@ -17,6 +17,7 @@ export function previewOf(c: Card, consentText: string, wallet: { apple: boolean
     color_mode: c.color_mode,
     color1: c.color1,
     color2: c.color2,
+    accent_color: c.accent_color,
     font_family: c.font_family,
     profile: c.profile,
     video_url: c.video_url,
@@ -25,6 +26,6 @@ export function previewOf(c: Card, consentText: string, wallet: { apple: boolean
     wallet: c.data.show_wallet === false ? {} : wallet,
     lead_form: c.data.leads_enabled ? { consent_text: consentText, consent_version: '' } : undefined,
     brand: c.brand?.legal_footer ? { legal_footer: c.brand.legal_footer, company: c.brand.company } : undefined,
-    links: { vcard: `/${c.public_id}/vcard.vcf`, qr: `/${c.public_id}/qr.png` },
+    links: { vcard: `/${c.public_id}/vcard.vcf`, qr: `/${c.public_id}/qr.png?v=${Date.parse(c.updated_at) / 1000 || 0}` },
   }
 }

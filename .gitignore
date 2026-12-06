@@ -6,3 +6,5 @@ frontend/node_modules/
 *.exe
 /webcard
 .DS_Store
+e2e/node_modules
+

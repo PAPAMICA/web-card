@@ -24,7 +24,9 @@ type cardAssets struct {
 	Avatar  string `json:"avatar"`
 	Welcome string `json:"welcome"`
 	Logo    string `json:"logo"`
-	Banner  string `json:"banner"`
+	// LogoDark is the optional logo for dark backgrounds (empty: use Logo).
+	LogoDark string `json:"logo_dark,omitempty"`
+	Banner   string `json:"banner"`
 }
 
 type cardView struct {
@@ -56,8 +58,11 @@ func (s *Server) assetsOf(c *models.ContactCard, d carddata.Data, brand *models.
 	if c.LogoPath != nil && *c.LogoPath != "" {
 		a.Logo = fileURL(c.PublicID, *c.LogoPath, c.UpdatedAt)
 	}
-	if brand != nil && brand.LogoURL != "" && (brand.LockLogo || a.Logo == "") {
-		a.Logo = brand.LogoURL
+	if c.LogoDarkPath != nil && *c.LogoDarkPath != "" && a.Logo != "" {
+		a.LogoDark = fileURL(c.PublicID, *c.LogoDarkPath, c.UpdatedAt)
+	}
+	if usesBrandLogo(c, brand) {
+		a.Logo, a.LogoDark = brand.LogoURL, brand.LogoDarkURL
 	}
 	if c.BannerPath != nil && *c.BannerPath != "" {
 		a.Banner = fileURL(c.PublicID, *c.BannerPath, c.UpdatedAt)
@@ -245,6 +250,7 @@ type cardInput struct {
 	Color1     *string                 `json:"color1"`
 	Color2     *string                 `json:"color2"`
 	FontFamily *string                 `json:"font_family"`
+	Accent     *string                 `json:"accent_color"`
 	Slug       *string                 `json:"slug"`
 	Profile    *string                 `json:"profile"`
 	VideoURL   *string                 `json:"video_url"`
@@ -291,6 +297,7 @@ func (s *Server) applyCardUpdate(r *http.Request, c *models.ContactCard, in card
 	upd := store.CardUpdate{
 		Label: c.Label, Theme: c.Theme, ColorMode: c.ColorMode, Color1: c.Color1, Color2: c.Color2,
 		Data: c.Data, Wallet: c.Wallet, Slug: c.Slug, Profile: c.Profile, FontFamily: c.FontFamily, VideoURL: c.VideoURL,
+		Accent: c.AccentColor, DesignID: c.DesignID,
 	}
 	if in.Label != nil {
 		upd.Label = trimLen(*in.Label, 80)
@@ -326,6 +333,17 @@ func (s *Server) applyCardUpdate(r *http.Request, c *models.ContactCard, in card
 			return validationError("police inconnue")
 		}
 		upd.FontFamily = *in.FontFamily
+	}
+	if in.Accent != nil {
+		if *in.Accent != "" && !carddata.ValidHexColor(*in.Accent) {
+			return validationError("couleur d'accent invalide")
+		}
+		upd.Accent = strings.ToLower(*in.Accent)
+	}
+	// Changing the look of a card linked to a shared design makes it independent.
+	if upd.Theme != c.Theme || upd.ColorMode != c.ColorMode || upd.Color1 != c.Color1 || upd.Color2 != c.Color2 ||
+		upd.Accent != c.AccentColor || upd.FontFamily != c.FontFamily {
+		upd.DesignID = nil
 	}
 	if in.Profile != nil {
 		switch models.CardProfile(*in.Profile) {
@@ -472,7 +490,7 @@ func (s *Server) handleDuplicateCard(w http.ResponseWriter, r *http.Request) {
 
 // --- images ---
 
-var imageKinds = map[string]int{"avatar": 800, "welcome": 1200, "logo": 800, "banner": 1600}
+var imageKinds = map[string]int{"avatar": 800, "welcome": 1200, "logo": 800, "logo_dark": 800, "banner": 1600}
 
 func (s *Server) handleUploadCardImage(w http.ResponseWriter, r *http.Request) {
 	c, acc, ok := s.loadCard(w, r)
