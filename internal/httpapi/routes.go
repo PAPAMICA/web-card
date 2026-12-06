@@ -111,6 +111,10 @@ func (s *Server) mountAPI(api chi.Router) {
 			ad.Get("/messages", s.handleAdminMessages)
 			ad.Put("/messages/{messageID}", s.handleAdminSetMessage)
 			ad.Get("/audit", s.handleAdminAudit)
+			ad.Get("/designs", s.handleAdminListDesigns)
+			ad.Post("/designs/{designID}/clone", s.handleAdminCloneDesign)
+			ad.Post("/designs/{designID}/move", s.handleAdminMoveDesign)
+			ad.Post("/designs/{designID}/apply", s.handleAdminApplyDesign)
 		})
 	})
 }
