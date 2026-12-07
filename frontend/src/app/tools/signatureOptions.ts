@@ -91,6 +91,20 @@ export type SigOptions = {
   logo_source: 'org' | 'card' | 'signature'
   block_order: SigBlock[]
   swap_photo_logo: boolean
+  button_position: 'text' | 'media'
+}
+
+const MEDIA_BUTTON_LAYOUTS: SigLayout[] = ['corporate', 'split', 'compact', 'executive']
+
+/** Side columns exist for photo/logo (top/none-only layouts hide media button placement). */
+export function supportsMediaButtonPosition(o: Pick<SigOptions, 'layout' | 'photo_pos' | 'logo_pos'>): boolean {
+  if (!MEDIA_BUTTON_LAYOUTS.includes(o.layout)) return false
+  return (
+    o.photo_pos === 'left' ||
+    o.photo_pos === 'right' ||
+    o.logo_pos === 'left' ||
+    o.logo_pos === 'right'
+  )
 }
 
 /** Default position of the logo for each layout (mirrors the server). */
@@ -144,6 +158,7 @@ export function sigDefaults(card: Card): SigOptions {
     logo_source: 'org',
     block_order: [...SIG_BLOCKS],
     swap_photo_logo: false,
+    button_position: 'text',
   }
 }
 
@@ -210,6 +225,7 @@ export function migrateSig(card: Card, raw: Record<string, unknown>): SigOptions
   if (typeof v.border_color === 'string') out.border_color = v.border_color
   if (v.photo_source === 'signature' || v.photo_source === 'card') out.photo_source = v.photo_source
   if (v.logo_source === 'signature' || v.logo_source === 'card' || v.logo_source === 'org') out.logo_source = v.logo_source
+  if (v.button_position === 'media' || v.button_position === 'text') out.button_position = v.button_position
   if (show.photo === false) out.photo_pos = 'none'
   if (show.logo === false) out.logo_pos = 'none'
   if (typeof show.email === 'boolean' && typeof show.emails !== 'boolean') out.show.emails = show.email

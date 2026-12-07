@@ -24,6 +24,7 @@ import {
   move,
   sigConfig,
   sigDefaults,
+  supportsMediaButtonPosition,
   type LogoPos,
   type PhoneKind,
   type PhotoPos,
@@ -360,6 +361,12 @@ export function SignatureTab({ card, onCard }: { card: Card; onCard?: (c: Card) 
     setO(next)
     setBaseline(JSON.stringify(next))
   }, [card.id, card.updated_at, card.signature_options])
+
+  useEffect(() => {
+    if (o.button_position === 'media' && !supportsMediaButtonPosition(o)) {
+      setO((x) => (x.button_position === 'media' ? { ...x, button_position: 'text' } : x))
+    }
+  }, [o.layout, o.photo_pos, o.logo_pos, o.button_position])
 
   const dirty = JSON.stringify(o) !== baseline
 
@@ -704,6 +711,15 @@ export function SignatureTab({ card, onCard }: { card: Card; onCard?: (c: Card) 
             {o.border_width > 0 && <ColorField label={t('signature.borderColor')} value={o.border_color} onChange={(v) => up({ border_color: v })} />}
           </Group>
           <Group title={t('signature.ctaGroup')}>
+            {supportsMediaButtonPosition(o) && (
+              <Field label={t('signature.buttonPosition')} hint={t('signature.buttonPositionHint')}>
+                <Segmented
+                  value={o.button_position}
+                  onChange={(v) => up({ button_position: v })}
+                  items={(['text', 'media'] as const).map((id) => ({ id, label: t('signature.buttonPositions.' + id) }))}
+                />
+              </Field>
+            )}
             <Input label={t('signature.ctaLabel')} placeholder={t('signature.cardLabelDefault')} value={o.card_label} maxLength={60} onChange={(e) => up({ card_label: e.target.value })} />
             <div className="grid gap-3 sm:grid-cols-2">
               <Input label={t('signature.bookingLabel')} placeholder={t('signature.bookingPlaceholder')} value={o.booking_label} maxLength={40} onChange={(e) => up({ booking_label: e.target.value })} />
