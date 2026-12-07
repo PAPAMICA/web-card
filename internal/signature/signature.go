@@ -168,6 +168,9 @@ type Options struct {
 	// PhotoSource / LogoSource: card (default), signature (dedicated upload), org (logo only, default when brand applies).
 	PhotoSource string `json:"photo_source"`
 	LogoSource  string `json:"logo_source"`
+
+	// ButtonPosition places bulletproof CTA buttons under contacts (text, default) or under the side media column (media).
+	ButtonPosition string `json:"button_position"`
 }
 
 // Image is an absolute image URL with its natural size (0 when unknown).
@@ -374,6 +377,7 @@ func (o *Options) normalize(d carddata.Data) {
 	o.DepartmentText = cut(o.DepartmentText, 120)
 	o.PhotoSource = oneOf(o.PhotoSource, []string{"", "card", "signature"}, "")
 	o.LogoSource = oneOf(o.LogoSource, []string{"", "card", "signature", "org"}, "")
+	o.ButtonPosition = oneOf(o.ButtonPosition, []string{"", "text", "media"}, "text")
 	if !carddata.ValidHexColor(o.BorderColor) {
 		o.BorderColor = ""
 	} else {
@@ -485,14 +489,15 @@ func mix(a, b string, t float64) string {
 func darkBg(bg string) bool { return bg != "" && logos.DarkBackground(bg) }
 
 type renderer struct {
-	o     Options
-	d     carddata.Data
-	a     Assets
-	font  string
-	gap   int
-	muted string
-	text  string
-	align string // "" or "center"
+	o              Options
+	d              carddata.Data
+	a              Assets
+	font           string
+	gap            int
+	muted          string
+	text           string
+	align          string // "" or "center"
+	buttonsInMedia bool
 }
 
 func (r renderer) on(f string) bool { return r.o.Show[f] }
@@ -846,7 +851,7 @@ func (r renderer) button(label, href string, primary bool) string {
 		bgAttr, bgCSS, border, nowrapContact, esc(h), fg, r.o.TextSize-1, r.font, nowrapContact, fg, fg, r.o.TextSize-1, r.font, nowrapContact, esc(label))
 }
 
-func (r renderer) actions() string {
+func (r renderer) actionButtonCells() []string {
 	var cells []string
 	if r.on("card") {
 		if b := r.button(r.o.CardLabel, r.a.CardURL, true); b != "" {
@@ -856,6 +861,10 @@ func (r renderer) actions() string {
 	if b := r.button(r.o.BookingLabel, r.o.BookingURL, len(cells) == 0); b != "" {
 		cells = append(cells, b)
 	}
+	return cells
+}
+
+func (r renderer) actionLinks() []string {
 	var links []string
 	if r.on("vcard") && httpURL(r.a.VCardURL) != "" {
 		links = append(links, r.link(r.a.VCardURL, "vCard", r.o.Accent, true))
@@ -868,6 +877,49 @@ func (r renderer) actions() string {
 			links = append(links, r.link(r.a.GoogleURL, "Google Wallet", r.o.Accent, true))
 		}
 	}
+	return links
+}
+
+// actionButtonsStack lays CTA buttons vertically for a narrow media column.
+func (r renderer) actionButtonsStack() string {
+	cells := r.actionButtonCells()
+	if len(cells) == 0 {
+		return ""
+	}
+	var rows []string
+	pad := r.gap
+	if pad < 6 {
+		pad = 6
+	}
+	for i, c := range cells {
+		bottom := pad
+		if i == len(cells)-1 {
+			bottom = 0
+		}
+		rows = append(rows, fmt.Sprintf(`<tr><td align="left" style="padding:0 0 %dpx 0;">%s</td></tr>`, bottom, c))
+	}
+	return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">` + strings.Join(rows, "") + `</table>`
+}
+
+func (r renderer) actionLinksRow() string {
+	links := r.actionLinks()
+	if len(links) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(`<table role="presentation" cellpadding="0" cellspacing="0" border="0"%s style="border-collapse:collapse;"><tr><td valign="middle" style="font-size:%dpx;line-height:16px;color:%s;">%s</td></tr></table>`,
+		r.alignAttr(), r.o.TextSize-2, r.text, strings.Join(links, fmt.Sprintf(` <span class="wc-sig-t" style="color:%s;-webkit-text-fill-color:%s;">&nbsp;|&nbsp;</span> `, r.o.DividerColor, r.o.DividerColor)))
+}
+
+func (r renderer) contentActions() string {
+	if r.buttonsInMedia {
+		return r.actionLinksRow()
+	}
+	return r.actions()
+}
+
+func (r renderer) actions() string {
+	cells := r.actionButtonCells()
+	links := r.actionLinks()
 	if len(cells) == 0 && len(links) == 0 {
 		return ""
 	}
@@ -1014,17 +1066,17 @@ func (r renderer) content() string {
 	switch r.o.Layout {
 	case "split":
 		left := r.block(rows(r.identity()), cell(r.socials()))
-		right := r.block(cell(r.contactRows(1)), cell(r.actions()))
+		right := r.block(cell(r.contactRows(1)), cell(r.contentActions()))
 		if right == "" {
 			return left
 		}
 		return fmt.Sprintf(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr><td valign="top" style="padding:0 %dpx 0 0;">%s</td><td valign="top" style="padding:0 0 0 %dpx;%s">%s</td></tr></table>`,
 			r.gap*3, left, r.gap*3, r.borderCSS("left"), right)
 	case "modern":
-		m := map[string]part{"contacts": cell(r.contactRows(1)), "socials": cell(r.socials()), "actions": cell(r.actions())}
+		m := map[string]part{"contacts": cell(r.contactRows(1)), "socials": cell(r.socials()), "actions": cell(r.contentActions())}
 		return r.block(append([]part{rows(r.identity()), r.ruleP(0)}, r.partsByOrder(m, true)...)...)
 	case "executive":
-		return r.blockByOrder(map[string]part{"identity": rows(r.identity()), "contacts": cell(r.contactRows(1)), "socials": cell(r.socials()), "actions": cell(r.actions())})
+		return r.blockByOrder(map[string]part{"identity": rows(r.identity()), "contacts": cell(r.contactRows(1)), "socials": cell(r.socials()), "actions": cell(r.contentActions())})
 	case "compact":
 		meta := strings.Join(nonEmpty(r.job(), r.company()), ", ")
 		head := fmt.Sprintf(`<span class="wc-sig-t" style="font-size:%dpx;font-weight:bold;color:%s;-webkit-text-fill-color:%s;">%s</span>`, r.o.NameSize-2, r.text, r.text, esc(r.name()))
@@ -1032,11 +1084,11 @@ func (r renderer) content() string {
 			head += fmt.Sprintf(`<span class="wc-sig-t" style="color:%s;-webkit-text-fill-color:%s;">&nbsp;&nbsp;|&nbsp;&nbsp;</span>`, r.o.DividerColor, r.o.DividerColor)
 			head += r.textSpan(meta, r.muted)
 		}
-		return r.block(rows(r.line(head, fmt.Sprintf("font-size:%dpx;line-height:%dpx;", r.o.TextSize, r.o.NameSize+4))), cell(r.contactInline(3)), cell(r.socials()), cell(r.actions()))
+		return r.block(rows(r.line(head, fmt.Sprintf("font-size:%dpx;line-height:%dpx;", r.o.TextSize, r.o.NameSize+4))), cell(r.contactInline(3)), cell(r.socials()), cell(r.contentActions()))
 	case "centered":
-		return r.block(rows(r.identity()), r.ruleP(48), cell(r.contactInline(2)), cell(r.socials()), cell(r.actions()))
+		return r.block(rows(r.identity()), r.ruleP(48), cell(r.contactInline(2)), cell(r.socials()), cell(r.contentActions()))
 	}
-	return r.blockByOrder(map[string]part{"identity": rows(r.identity()), "contacts": cell(r.contactRows(1)), "socials": cell(r.socials()), "actions": cell(r.actions())})
+	return r.blockByOrder(map[string]part{"identity": rows(r.identity()), "contacts": cell(r.contactRows(1)), "socials": cell(r.socials()), "actions": cell(r.contentActions())})
 }
 
 func (r renderer) partsByOrder(m map[string]part, skipIdentity bool) []part {
@@ -1147,6 +1199,16 @@ func Render(d carddata.Data, a Assets, o Options) string {
 			bottom = append(bottom, qr)
 		} else {
 			right = append(right, qr)
+		}
+	}
+	if o.ButtonPosition == "media" && (len(left) > 0 || len(right) > 0) {
+		if blk := r.actionButtonsStack(); blk != "" {
+			if len(left) > 0 {
+				left = append(left, blk)
+			} else {
+				right = append(right, blk)
+			}
+			r.buttonsInMedia = true
 		}
 	}
 

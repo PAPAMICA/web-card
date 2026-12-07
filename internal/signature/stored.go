@@ -58,7 +58,7 @@ func sanitizeStoredMap(in map[string]interface{}) (map[string]interface{}, error
 		"accent", "text", "divider_color", "background", "border_color",
 		"card_label", "cta_text", "cta_url", "booking_label", "booking_url", "address",
 		"preamble", "postamble", "display_name", "job_text", "company_text", "department_text",
-		"photo_source", "logo_source",
+		"photo_source", "logo_source", "button_position",
 	}
 	for _, k := range stringKeys {
 		if v, ok := in[k].(string); ok {
@@ -159,6 +159,9 @@ func sanitizeStoredMap(in map[string]interface{}) (map[string]interface{}, error
 	}
 	if s, _ := out["logo_source"].(string); s != "" && s != "card" && s != "signature" && s != "org" {
 		return nil, errors.New("option de signature invalide : logo_source")
+	}
+	if s, _ := out["button_position"].(string); s != "" && s != "text" && s != "media" {
+		return nil, errors.New("option de signature invalide : button_position")
 	}
 	return out, nil
 }
