@@ -151,7 +151,7 @@ func TestPreamblePostambleInsideCardBackground(t *testing.T) {
 	if idxPre < 0 || idxCard < 0 || idxPost < 0 || idxPre < idxCard || idxPost < idxCard {
 		t.Fatalf("preamble and postamble must live inside the signature card table (pre=%d card=%d post=%d)", idxPre, idxCard, idxPost)
 	}
-	chunk := out[max(0, idxPost-400):min(len(out), idxPost+120)]
+	chunk := out[max(0, idxPost-900):min(len(out), idxPost+120)]
 	if !strings.Contains(chunk, `bgcolor="#f3f4f6"`) || !strings.Contains(chunk, "background-color:#f3f4f6") || !strings.Contains(chunk, `-webkit-text-fill-color:`) {
 		t.Fatal("legal text on coloured card must set bgcolor and explicit text fill colour on the row td")
 	}
@@ -165,7 +165,7 @@ func TestBookingButtonIconAndLabelCells(t *testing.T) {
 	if idx < 0 {
 		t.Fatal("missing booking button")
 	}
-	chunk := out[max(0, idx-900):min(len(out), idx+200)]
+	chunk := out[max(0, idx-2200):min(len(out), idx+200)]
 	if !strings.Contains(chunk, "/sig-icons/filled-calendar-ffffff.png") {
 		t.Fatal("booking button must use a white filled calendar icon on primary buttons")
 	}

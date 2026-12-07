@@ -214,10 +214,6 @@ func (s *Server) signatureFor(r *http.Request, c *models.ContactCard) (string, e
 	if o.LogoSource == "card" {
 		assets = s.signatureAssetsCardLogo(c, assets)
 	}
-	switch r.URL.Query().Get("format") {
-	case "mobile":
-		o.ExportFormat = "mobile"
-	}
 	return signature.Render(d, assets, o), nil
 }
 

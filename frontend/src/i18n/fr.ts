@@ -728,16 +728,10 @@ const frBase = {
         '4': 'Fermez la fenêtre : la signature est enregistrée.',
       },
       apple_ios: {
-        '1': 'Sur l’iPhone, ouvrez le lien « Page publique de la signature » dans Safari (même carte, même réglages).',
+        '1': 'Sur l’iPhone ou l’iPad, ouvrez le lien « Page publique de la signature » dans Safari (même carte, mêmes réglages que sur Mac).',
         '2': 'Appuyez longuement sur la signature, touchez Sélectionner tout, puis Copier.',
         '3': 'Dans Réglages → Apps → Mail → Signature (ou Réglages → Mail → Signature), collez.',
-        '4': 'Si les images manquent, vérifiez que la signature vient bien de la page publique ou d’une copie réussie sur ordinateur.',
-      },
-      ios_mail: {
-        '1': 'Sur l’iPhone ou l’iPad, ouvrez le lien « Page publique (version iPhone / iPad) » dans Safari.',
-        '2': 'Appuyez longuement, Sélectionner tout, puis Copier (version largeur fluide, sans QR).',
-        '3': 'Collez dans Réglages → Apps → Mail → Signature.',
-        '4': 'Pour les clients bureau ou HTML complet, utilisez les autres onglets d’export.',
+        '4': 'Secouez immédiatement l’iPhone et choisissez « Annuler Modifier les attributs » : la signature retrouve exactement sa mise en forme.',
       },
     },
   },
