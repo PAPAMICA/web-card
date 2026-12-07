@@ -734,12 +734,6 @@ const enBase = {
         '3': 'In Settings → Apps → Mail → Signature (or Settings → Mail → Signature), paste.',
         '4': 'If images are missing, copy from the public page or from a Mac instead of the in-app Copy button.',
       },
-      ios_mail: {
-        '1': 'On iPhone or iPad, open the "Public page (iPhone / iPad version)" link in Safari.',
-        '2': 'Long-press, Select All, then Copy (fluid width, no QR code).',
-        '3': 'Paste in Settings → Apps → Mail → Signature.',
-        '4': 'For desktop clients or full HTML export, use the other export tabs.',
-      },
     },
   },
   wallet: {

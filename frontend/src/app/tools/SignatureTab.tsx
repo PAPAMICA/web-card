@@ -37,7 +37,7 @@ import {
 } from './signatureOptions'
 import './signature.css'
 
-type ExportClient = 'gmail' | 'outlook_web' | 'outlook_desktop' | 'apple_mac' | 'apple_ios' | 'ios_mail' | 'thunderbird' | 'html'
+type ExportClient = 'gmail' | 'outlook_web' | 'outlook_desktop' | 'apple_mac' | 'apple_ios' | 'thunderbird' | 'html'
 
 function Range({ label, value, min, max, onChange }: { label: ReactNode; value: number; min: number; max: number; onChange: (v: number) => void }) {
   return (
@@ -384,10 +384,6 @@ export function SignatureTab({ card, onCard }: { card: Card; onCard?: (c: Card) 
   const src = `/api/cards/${card.id}/signature${qs({ cfg })}`
   const publicSigUrl = useMemo(() => {
     const q = new URLSearchParams({ cfg }).toString()
-    return `${window.location.origin}/${card.public_id}/signature?${q}`
-  }, [cfg, card.public_id])
-  const publicSigMobileUrl = useMemo(() => {
-    const q = new URLSearchParams({ cfg, format: 'mobile' }).toString()
     return `${window.location.origin}/${card.public_id}/signature?${q}`
   }, [cfg, card.public_id])
 
@@ -763,7 +759,7 @@ export function SignatureTab({ card, onCard }: { card: Card; onCard?: (c: Card) 
             value={client}
             onChange={setClient}
             items={(
-              ['gmail', 'outlook_web', 'outlook_desktop', 'apple_mac', 'apple_ios', 'ios_mail', 'thunderbird', 'html'] as const
+              ['gmail', 'outlook_web', 'outlook_desktop', 'apple_mac', 'apple_ios', 'thunderbird', 'html'] as const
             ).map((id) => ({ id, label: t('signature.clients.' + id) }))}
           />
           <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink">
@@ -784,22 +780,21 @@ export function SignatureTab({ card, onCard }: { card: Card; onCard?: (c: Card) 
                 </AButton>
               </>
             )}
-            {client !== 'thunderbird' && client !== 'html' && client !== 'apple_ios' && client !== 'ios_mail' && (
+            {client !== 'thunderbird' && client !== 'html' && client !== 'apple_ios' && (
               <Button onClick={copyRich}>
                 {copied === 'rich' ? <IconCheck size={16} /> : <IconCopy size={16} />}
                 {t('signature.copy')}
               </Button>
             )}
-            {(client === 'apple_ios' || client === 'ios_mail') && (
+            {client === 'apple_ios' && (
               <Button
                 variant="secondary"
                 onClick={async () => {
-                  const url = client === 'ios_mail' ? publicSigMobileUrl : publicSigUrl
-                  if (await copyText(url)) toast(t('common.copied'))
+                  if (await copyText(publicSigUrl)) toast(t('common.copied'))
                 }}
               >
                 <IconCopy size={16} />
-                {client === 'ios_mail' ? t('signature.publicSigMobileUrl') : t('signature.publicSigUrl')}
+                {t('signature.publicSigUrl')}
               </Button>
             )}
           </div>

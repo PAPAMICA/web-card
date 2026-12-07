@@ -171,9 +171,6 @@ type Options struct {
 
 	// ButtonPosition places bulletproof CTA buttons under contacts (text, default) or under the side media column (media).
 	ButtonPosition string `json:"button_position"`
-
-	// ExportFormat selects an alternate HTML target ("mobile" = iOS Mail paste). Request-only, not stored.
-	ExportFormat string `json:"-"`
 }
 
 // Image is an absolute image URL with its natural size (0 when unknown).
@@ -501,10 +498,7 @@ type renderer struct {
 	text           string
 	align          string // "" or "center"
 	buttonsInMedia bool
-	exportFormat   string
 }
-
-func (r renderer) mobile() bool { return r.exportFormat == "mobile" }
 
 func (r renderer) on(f string) bool { return r.o.Show[f] }
 
@@ -681,21 +675,21 @@ func (r renderer) identity() string {
 	if o.Layout == "executive" {
 		nameSize += 2
 	}
-	b.WriteString(r.line(r.textSpan(r.name(), r.text), fmt.Sprintf("%sfont-weight:bold;color:%s;letter-spacing:-0.01em;white-space:nowrap;", r.sizeLine(nameSize, nameSize+6), r.text)))
+	b.WriteString(r.line(r.textSpan(r.name(), r.text), fmt.Sprintf("font-size:%dpx;line-height:%dpx;font-weight:bold;color:%s;letter-spacing:-0.01em;white-space:nowrap;", nameSize, nameSize+6, r.text)))
 	job, company := r.job(), r.company()
 	if o.Layout == "executive" {
 		if t := strings.Join(nonEmpty(job, company), "  ·  "); t != "" {
-			b.WriteString(r.line(r.textSpan(strings.ToUpper(t), r.muted), fmt.Sprintf("padding-top:4px;%sletter-spacing:0.08em;color:%s;white-space:nowrap;", r.sizeLine(o.TextSize-2, o.TextSize+4), r.muted)))
+			b.WriteString(r.line(r.textSpan(strings.ToUpper(t), r.muted), fmt.Sprintf("padding-top:4px;font-size:%dpx;line-height:%dpx;letter-spacing:0.08em;color:%s;white-space:nowrap;", o.TextSize-2, o.TextSize+4, r.muted)))
 		}
 		b.WriteString(fmt.Sprintf(`<tr><td style="padding:%dpx 0 0 0;%s">%s</td></tr>`, r.gap+2, r.alignCSS(),
 			fmt.Sprintf(`<table role="presentation" cellpadding="0" cellspacing="0" border="0"%s><tr><td width="32" height="2" bgcolor="%s" style="width:32px;height:2px;background-color:%s;font-size:0;line-height:0;">&nbsp;</td></tr></table>`, r.alignAttr(), o.Accent, o.Accent)))
 		return b.String()
 	}
 	if job != "" {
-		b.WriteString(r.line(r.textSpan(job, r.muted), fmt.Sprintf("padding-top:2px;%scolor:%s;white-space:nowrap;", r.sizeLine(o.TextSize, o.TextSize+6), r.muted)))
+		b.WriteString(r.line(r.textSpan(job, r.muted), fmt.Sprintf("padding-top:2px;font-size:%dpx;line-height:%dpx;color:%s;white-space:nowrap;", o.TextSize, o.TextSize+6, r.muted)))
 	}
 	if company != "" {
-		b.WriteString(r.line(r.textSpan(company, o.Accent), fmt.Sprintf("%sfont-weight:bold;color:%s;white-space:nowrap;", r.sizeLine(o.TextSize, o.TextSize+6), o.Accent)))
+		b.WriteString(r.line(r.textSpan(company, o.Accent), fmt.Sprintf("font-size:%dpx;line-height:%dpx;font-weight:bold;color:%s;white-space:nowrap;", o.TextSize, o.TextSize+6, o.Accent)))
 	}
 	return b.String()
 }
@@ -709,22 +703,18 @@ func (r renderer) alignAttr() string {
 
 type contact struct {
 	icon, label, html string
-	iconSlot          int
 }
 
 func (r renderer) contacts() []contact {
 	var out []contact
-	slot := 0
 	if r.on("phones") {
 		for _, p := range r.o.Phones {
-			out = append(out, contact{phoneIcon[p.Kind], p.Label, r.link(telHref(p.Value), p.Value, r.text, false), slot})
-			slot++
+			out = append(out, contact{phoneIcon[p.Kind], p.Label, r.link(telHref(p.Value), p.Value, r.text, false)})
 		}
 	}
 	if r.on("emails") {
 		for _, e := range r.o.Emails {
-			out = append(out, contact{"email", e.Label, r.link("mailto:"+e.Value, e.Value, r.text, false), slot})
-			slot++
+			out = append(out, contact{"email", e.Label, r.link("mailto:"+e.Value, e.Value, r.text, false)})
 		}
 	}
 	if r.on("websites") {
@@ -733,24 +723,20 @@ func (r renderer) contacts() []contact {
 			if label == "" {
 				label = displayURL(w.Value)
 			}
-			out = append(out, contact{"web", "", r.link(w.Value, label, r.o.Accent, false), slot})
-			slot++
+			out = append(out, contact{"web", "", r.link(w.Value, label, r.o.Accent, false)})
 		}
 	}
 	if r.on("address") && r.o.Address != "" {
-		out = append(out, contact{"address", "", r.textSpan(r.o.Address, r.text), slot})
+		out = append(out, contact{"address", "", r.textSpan(r.o.Address, r.text)})
 	}
 	return out
 }
 
-func (r renderer) icon(name string, size int, slot int) string {
+func (r renderer) icon(name string, size int) string {
 	if r.o.IconStyle == "none" || r.a.IconBase == "" {
 		return ""
 	}
 	src := r.a.IconBase + IconPath(r.o.IconStyle, name, r.o.Accent)
-	if r.mobile() {
-		src += fmt.Sprintf("&slot=%d", slot)
-	}
 	return fmt.Sprintf(`<img src="%s" alt="" width="%d" height="%d" border="0" style="display:inline-block;border:0;outline:none;width:%dpx;height:%dpx;vertical-align:middle;line-height:%dpx;">`, esc(src), size, size, size, size, size)
 }
 
@@ -761,18 +747,14 @@ func (r renderer) contactCell(c contact) string {
 	lh := max(ts+6, o.IconSize+4)
 	var b strings.Builder
 	b.WriteString(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr>`)
-	if ic := r.icon(c.icon, o.IconSize, c.iconSlot); ic != "" {
+	if ic := r.icon(c.icon, o.IconSize); ic != "" {
 		fmt.Fprintf(&b, `<td width="%d" valign="middle" style="width:%dpx;padding:0 8px 0 0;">%s</td>`, o.IconSize, o.IconSize, ic)
 	}
 	label := ""
 	if c.label != "" && (o.IconStyle == "none" || r.on("labels")) {
 		label = fmt.Sprintf(`<span class="wc-sig-t" style="color:%s;-webkit-text-fill-color:%s;">%s</span>&nbsp;&nbsp;`, r.muted, r.muted, esc(c.label))
 	}
-	if r.mobile() {
-		fmt.Fprintf(&b, `<td valign="middle" style="font-size:%dpx;%scolor:%s;-webkit-text-fill-color:%s;%s">%s%s</td>`, ts, r.lineHeightStyle(ts), r.text, r.text, nowrapContact, label, c.html)
-	} else {
-		fmt.Fprintf(&b, `<td valign="middle" style="font-size:%dpx;line-height:%dpx;color:%s;%s">%s%s</td>`, ts, lh, r.text, nowrapContact, label, c.html)
-	}
+	fmt.Fprintf(&b, `<td valign="middle" style="font-size:%dpx;line-height:%dpx;color:%s;%s">%s%s</td>`, ts, lh, r.text, nowrapContact, label, c.html)
 	b.WriteString(`</tr></table>`)
 	return b.String()
 }
@@ -814,7 +796,7 @@ func (r renderer) contactInline(per int) string {
 		for j := i; j < min(i+per, len(cs)); j++ {
 			sep := ""
 			if j > i {
-				sep = fmt.Sprintf(`<td style="padding:0 10px;%scolor:%s;-webkit-text-fill-color:%s;">|</td>`, r.sizeLine(r.o.TextSize, r.o.TextSize+6), r.o.DividerColor, r.o.DividerColor)
+				sep = fmt.Sprintf(`<td style="padding:0 10px;font-size:%dpx;line-height:%dpx;color:%s;-webkit-text-fill-color:%s;">|</td>`, r.o.TextSize, r.o.TextSize+6, r.o.DividerColor, r.o.DividerColor)
 			}
 			fmt.Fprintf(&b, `%s<td valign="middle" style="padding:0 0 4px 0;">%s</td>`, sep, r.contactCell(cs[j]))
 		}
@@ -860,8 +842,8 @@ func (r renderer) buttonColors(primary bool) (bg, fg, border string) {
 
 func (r renderer) buttonLabelInner(label, fg string) string {
 	return fmt.Sprintf(
-		`<span class="wc-sig-a" style="color:%s;-webkit-text-fill-color:%s;text-decoration:none;%sfont-weight:bold;font-family:%s;%s">%s</span>`,
-		fg, fg, r.sizeLine(r.o.TextSize-1, 16), r.font, nowrapContact, esc(label),
+		`<span class="wc-sig-a" style="color:%s;-webkit-text-fill-color:%s;text-decoration:none;font-size:%dpx;line-height:16px;font-weight:bold;font-family:%s;%s">%s</span>`,
+		fg, fg, r.o.TextSize-1, r.font, nowrapContact, esc(label),
 	)
 }
 
@@ -889,9 +871,6 @@ func (r renderer) bookingButton(label, href string, primary bool) string {
 		return ""
 	}
 	label, showIcon := prepareBookingLabel(label)
-	if r.mobile() && r.a.IconBase != "" {
-		showIcon = true
-	}
 	if label == "" {
 		return ""
 	}
@@ -901,8 +880,8 @@ func (r renderer) bookingButton(label, href string, primary bool) string {
 		bgAttr, bgCSS = fmt.Sprintf(` bgcolor="%s"`, bg), "background-color:"+bg+";"
 	}
 	labelCell := fmt.Sprintf(
-		`<td valign="middle" style="%s%sfont-weight:bold;font-family:%s;mso-line-height-rule:exactly;">%s</td>`,
-		nowrapContact, r.sizeLine(r.o.TextSize-1, 16), r.font, r.buttonLabelInner(label, fg),
+		`<td valign="middle" style="%sfont-size:%dpx;line-height:16px;font-weight:bold;font-family:%s;mso-line-height-rule:exactly;">%s</td>`,
+		nowrapContact, r.o.TextSize-1, r.font, r.buttonLabelInner(label, fg),
 	)
 	var inner string
 	if showIcon {
@@ -924,8 +903,8 @@ func (r renderer) bookingButton(label, href string, primary bool) string {
 		inner = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr>` + labelCell + `</tr></table>`
 	}
 	return fmt.Sprintf(
-		`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center"%s style="%sborder:1px solid %s;border-radius:4px;padding:6px 12px;mso-padding-alt:6px 12px;%s%s"><a href="%s" target="_blank" x-apple-data-detectors="false" style="color:%s;text-decoration:none;font-weight:bold;font-family:%s;display:block;">%s</a></td></tr></table>`,
-		bgAttr, bgCSS, border, r.bookingMinWidth(), nowrapContact, esc(h), fg, r.font, inner,
+		`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center"%s style="%sborder:1px solid %s;border-radius:4px;padding:6px 12px;mso-padding-alt:6px 12px;min-width:148px;%s"><a href="%s" target="_blank" x-apple-data-detectors="false" style="color:%s;text-decoration:none;font-weight:bold;font-family:%s;display:block;">%s</a></td></tr></table>`,
+		bgAttr, bgCSS, border, nowrapContact, esc(h), fg, r.font, inner,
 	)
 }
 
@@ -1220,10 +1199,7 @@ func rowImgs(align string, imgs ...string) string {
 // Render returns the signature HTML fragment.
 func Render(d carddata.Data, a Assets, o Options) string {
 	o.normalize(d)
-	if o.ExportFormat == "mobile" {
-		prepareMobileOptions(&o)
-	}
-	r := renderer{o: o, d: d, a: a, font: Fonts[o.Font], gap: map[string]int{"compact": 4, "normal": 8, "airy": 12}[o.Spacing], text: o.Text, exportFormat: o.ExportFormat}
+	r := renderer{o: o, d: d, a: a, font: Fonts[o.Font], gap: map[string]int{"compact": 4, "normal": 8, "airy": 12}[o.Spacing], text: o.Text}
 	if o.Layout == "centered" {
 		r.align = "center"
 	}
@@ -1275,22 +1251,12 @@ func Render(d carddata.Data, a Assets, o Options) string {
 		place(photo, pp)
 		place(logo, lp)
 	}
-	if qr := r.qr(); qr != "" && !r.mobile() {
+	if qr := r.qr(); qr != "" {
 		if o.Layout == "centered" {
 			bottom = append(bottom, qr)
 		} else {
 			right = append(right, qr)
 		}
-	}
-	if r.mobile() {
-		for _, blk := range left {
-			top = append(top, blk)
-		}
-		for _, blk := range right {
-			top = append(top, blk)
-		}
-		left, right = nil, nil
-		r.buttonsInMedia = false
 	}
 	if o.ButtonPosition == "media" && (len(left) > 0 || len(right) > 0) {
 		if blk := r.actionButtonsStack(); blk != "" {
@@ -1315,50 +1281,25 @@ func Render(d carddata.Data, a Assets, o Options) string {
 	msoWrap := false
 	if o.BorderRadius > 0 {
 		radius = o.BorderRadius
-		if !r.mobile() {
-			msoWrap = true
-		}
-	}
-	tw := emailTableWidth
-	innerTW := emailTableWidth - 24
-	tableWidthCSS := fmt.Sprintf("width:%dpx;", tw)
-	outerWidthAttr := fmt.Sprintf(`width="%d"`, tw)
-	if r.mobile() {
-		tw = mobileMaxWidth
-		innerTW = mobileMaxWidth - 24
-		tableWidthCSS = fmt.Sprintf("width:100%%;max-width:%dpx;", mobileMaxWidth)
-		outerWidthAttr = `width="100%"`
-		msoWrap = false
+		msoWrap = true
 	}
 	var b strings.Builder
-	borderShellCSS := ""
-	if !r.mobile() {
-		b.WriteString(emailStyleBlock(cardBG, r.text))
-	}
+	b.WriteString(emailStyleBlock(cardBG, r.text))
 	if msoWrap {
-		b.WriteString(fmt.Sprintf(`<!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="%d"><tr><td style="background:%s;"><![endif]-->`, tw, cardBG))
+		b.WriteString(fmt.Sprintf(`<!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="%d"><tr><td style="background:%s;"><![endif]-->`, emailTableWidth, cardBG))
 	}
 	bgAttr := fmt.Sprintf(` bgcolor="%s"`, cardBG)
 	bgCSS := "background-color:" + cardBG + ";"
 	tableCollapse := "border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;"
-	if radius > 0 && !r.mobile() {
+	if radius > 0 {
 		bgCSS += fmt.Sprintf("border-radius:%dpx;overflow:hidden;", radius)
 		tableCollapse = "border-collapse:separate;border-spacing:0;mso-table-lspace:0pt;mso-table-rspace:0pt;"
 	}
 	if o.BorderWidth > 0 && o.BorderColor != "" {
-		if r.mobile() {
-			borderShellCSS = fmt.Sprintf("border:%dpx solid %s;", o.BorderWidth, o.BorderColor)
-		} else {
-			bgCSS += fmt.Sprintf("border:%dpx solid %s;", o.BorderWidth, o.BorderColor)
-		}
+		bgCSS += fmt.Sprintf("border:%dpx solid %s;", o.BorderWidth, o.BorderColor)
 	}
-	lineH := r.o.TextSize + 6
-	lineHAttr := fmt.Sprintf("line-height:%dpx;", lineH)
-	if r.mobile() {
-		lineHAttr = "line-height:1.45;"
-	}
-	fmt.Fprintf(&b, `<table role="presentation" class="wc-sig-bg" cellpadding="0" cellspacing="0" border="0" %s%s style="%s%sfont-family:%s;font-size:%dpx;%scolor:%s;%s">`,
-		outerWidthAttr, bgAttr, tableCollapse, tableWidthCSS, r.font, o.TextSize, lineHAttr, r.text, bgCSS)
+	fmt.Fprintf(&b, `<table role="presentation" class="wc-sig-bg" cellpadding="0" cellspacing="0" border="0" width="%d"%s style="%swidth:%dpx;font-family:%s;font-size:%dpx;line-height:%dpx;color:%s;%s">`,
+		emailTableWidth, bgAttr, tableCollapse, emailTableWidth, r.font, o.TextSize, o.TextSize+6, r.text, bgCSS)
 	outerPad := fmt.Sprintf("padding:%dpx %dpx;", pad+4, pad+8)
 	if radius > 0 {
 		fmt.Fprintf(&b, `<tr><td style="%scolor:%s;">`, outerPad, r.text)
@@ -1378,11 +1319,7 @@ func Render(d carddata.Data, a Assets, o Options) string {
 	var main strings.Builder
 	hasLeft, hasRight := len(left) > 0, len(right) > 0
 	leftW, midW, rightW := r.mainColWidths(hasLeft, hasRight)
-	if r.mobile() {
-		main.WriteString(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;` + strings.TrimSuffix(tableWidthCSS, ";") + `;"><tr>`)
-	} else {
-		main.WriteString(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="` + fmt.Sprint(emailTableWidth-24) + `" style="border-collapse:collapse;width:` + fmt.Sprint(emailTableWidth-24) + `px;"><tr>`)
-	}
+	main.WriteString(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="` + fmt.Sprint(emailTableWidth-24) + `" style="border-collapse:collapse;width:` + fmt.Sprint(emailTableWidth-24) + `px;"><tr>`)
 	ruleOnContent := o.Layout == "corporate" || o.Layout == "executive" || o.Layout == "compact"
 	if s := stackImgs(pad, left...); s != "" {
 		border := ""
@@ -1394,7 +1331,7 @@ func Render(d carddata.Data, a Assets, o Options) string {
 	} else {
 		w := midW
 		if !hasRight {
-			w = innerTW
+			w = emailTableWidth - 24
 		}
 		fmt.Fprintf(&main, `<td valign="top" width="%d" style="width:%dpx;padding:0;%s">%s</td>`, w, w, r.alignCSS(), r.content())
 	}
@@ -1427,22 +1364,15 @@ func Render(d carddata.Data, a Assets, o Options) string {
 	}
 	innerRows = append(innerRows, rows...)
 	innerHTML := strings.Join(innerRows, "")
-	if radius > 0 || r.mobile() {
+	if radius > 0 {
 		innerRows = finishCardRows(innerRows, cardBG, r.text, radius)
 		innerHTML = strings.Join(innerRows, "")
 	}
-	if r.mobile() {
-		fmt.Fprintf(&b, `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%%" style="border-collapse:collapse;width:100%%;">%s</table>`, innerHTML)
-	} else {
-		fmt.Fprintf(&b, `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">%s</table>`, innerHTML)
-	}
+	fmt.Fprintf(&b, `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">%s</table>`, innerHTML)
 	b.WriteString(`</td></tr></table>`)
 	frag := b.String()
 	if msoWrap {
 		frag += `<!--[if mso]></td></tr></table><![endif]-->`
-	}
-	if r.mobile() {
-		return r.wrapMobileExport(frag, cardBG, radius, borderShellCSS)
 	}
 	return frag
 }
@@ -1458,8 +1388,8 @@ func (r renderer) cardPreambleRow(cardBG, text string) string {
 		return ""
 	}
 	return fmt.Sprintf(
-		`<tr><td bgcolor="%s" style="background-color:%s;padding:0 0 12px 0;font-size:%dpx;%scolor:%s;-webkit-text-fill-color:%s;%s"><span class="wc-sig-t" style="color:%s;-webkit-text-fill-color:%s;">%s</span></td></tr>`,
-		cardBG, cardBG, r.o.TextSize, r.lineHeightStyle(r.o.TextSize), r.text, r.text, r.alignCSS(), r.text, r.text, body,
+		`<tr><td bgcolor="%s" style="background-color:%s;padding:0 0 12px 0;font-size:%dpx;line-height:%dpx;color:%s;-webkit-text-fill-color:%s;%s"><span class="wc-sig-t" style="color:%s;-webkit-text-fill-color:%s;">%s</span></td></tr>`,
+		cardBG, cardBG, r.o.TextSize, r.o.TextSize+6, r.text, r.text, r.alignCSS(), r.text, r.text, body,
 	)
 }
 
@@ -1475,13 +1405,9 @@ func (r renderer) cardLegalRow(cardBG, text, color string, pad int, afterDisclai
 			top = 4
 		}
 	}
-	size := 10
-	if r.mobile() {
-		size = 11
-	}
 	return fmt.Sprintf(
-		`<tr><td bgcolor="%s" style="background-color:%s;padding:%dpx 0 0 0;font-size:%dpx;%scolor:%s;-webkit-text-fill-color:%s;%s"><span class="wc-sig-t" style="color:%s;-webkit-text-fill-color:%s;">%s</span></td></tr>`,
-		cardBG, cardBG, top, size, r.lineHeightStyle(size), color, color, r.alignCSS(), color, color, body,
+		`<tr><td bgcolor="%s" style="background-color:%s;padding:%dpx 0 0 0;font-size:10px;line-height:14px;color:%s;-webkit-text-fill-color:%s;%s"><span class="wc-sig-t" style="color:%s;-webkit-text-fill-color:%s;">%s</span></td></tr>`,
+		cardBG, cardBG, top, color, color, r.alignCSS(), color, color, body,
 	)
 }
 
