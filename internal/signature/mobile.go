@@ -93,3 +93,20 @@ func (r renderer) bookingMinWidth() string {
 	}
 	return "min-width:148px;"
 }
+
+// contactWrapCSS keeps historical nowrap on desktop contacts and links.
+// Mobile allows wrapping: iOS Mail injects UICTFontTextStyleBody at ~22.7px,
+// which would overflow a 380px shell if text cannot break.
+func (r renderer) contactWrapCSS() string {
+	if r.mobile() {
+		return "white-space:normal;word-break:break-word;"
+	}
+	return nowrapContact
+}
+
+func (r renderer) nameWrapCSS() string {
+	if r.mobile() {
+		return "white-space:normal;word-break:break-word;"
+	}
+	return "white-space:nowrap;"
+}

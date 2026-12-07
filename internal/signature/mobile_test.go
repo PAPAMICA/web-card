@@ -43,6 +43,9 @@ func TestMobileExportNoFixed600Width(t *testing.T) {
 	if strings.Contains(out, "min-width:148px") {
 		t.Fatal("mobile booking button must not force a 148px min-width")
 	}
+	if strings.Contains(out, "white-space:nowrap") {
+		t.Fatal("mobile export must allow wrapping so iOS Dynamic Type cannot overflow")
+	}
 }
 
 func TestMobileDistinctPhoneIcons(t *testing.T) {
@@ -66,6 +69,9 @@ func TestDesktopRenderStill600px(t *testing.T) {
 	}
 	if strings.Contains(out, "wc-sig-ios") || strings.Contains(out, "text-size-adjust") {
 		t.Fatal("default desktop export must not use the mobile shell")
+	}
+	if !strings.Contains(out, "white-space:nowrap") {
+		t.Fatal("default desktop export must keep nowrap contact markup")
 	}
 }
 

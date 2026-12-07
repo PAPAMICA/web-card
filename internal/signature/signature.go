@@ -519,7 +519,7 @@ func (r renderer) link(href, label, color string, bold bool) string {
 	}
 	return fmt.Sprintf(
 		`<a href="%s" target="_blank" x-apple-data-detectors="false" style="color:%s;text-decoration:none;%s%s"><span class="wc-sig-a" style="color:%s;-webkit-text-fill-color:%s;text-decoration:none;%s%s">%s</span></a>`,
-		esc(h), color, w, nowrapContact, color, color, w, nowrapContact, esc(label),
+		esc(h), color, w, r.contactWrapCSS(), color, color, w, r.contactWrapCSS(), esc(label),
 	)
 }
 
@@ -681,21 +681,21 @@ func (r renderer) identity() string {
 	if o.Layout == "executive" {
 		nameSize += 2
 	}
-	b.WriteString(r.line(r.textSpan(r.name(), r.text), fmt.Sprintf("%sfont-weight:bold;color:%s;letter-spacing:-0.01em;white-space:nowrap;", r.sizeLine(nameSize, nameSize+6), r.text)))
+	b.WriteString(r.line(r.textSpan(r.name(), r.text), fmt.Sprintf("%sfont-weight:bold;color:%s;letter-spacing:-0.01em;%s", r.sizeLine(nameSize, nameSize+6), r.text, r.nameWrapCSS())))
 	job, company := r.job(), r.company()
 	if o.Layout == "executive" {
 		if t := strings.Join(nonEmpty(job, company), "  ·  "); t != "" {
-			b.WriteString(r.line(r.textSpan(strings.ToUpper(t), r.muted), fmt.Sprintf("padding-top:4px;%sletter-spacing:0.08em;color:%s;white-space:nowrap;", r.sizeLine(o.TextSize-2, o.TextSize+4), r.muted)))
+			b.WriteString(r.line(r.textSpan(strings.ToUpper(t), r.muted), fmt.Sprintf("padding-top:4px;%sletter-spacing:0.08em;color:%s;%s", r.sizeLine(o.TextSize-2, o.TextSize+4), r.muted, r.nameWrapCSS())))
 		}
 		b.WriteString(fmt.Sprintf(`<tr><td style="padding:%dpx 0 0 0;%s">%s</td></tr>`, r.gap+2, r.alignCSS(),
 			fmt.Sprintf(`<table role="presentation" cellpadding="0" cellspacing="0" border="0"%s><tr><td width="32" height="2" bgcolor="%s" style="width:32px;height:2px;background-color:%s;font-size:0;line-height:0;">&nbsp;</td></tr></table>`, r.alignAttr(), o.Accent, o.Accent)))
 		return b.String()
 	}
 	if job != "" {
-		b.WriteString(r.line(r.textSpan(job, r.muted), fmt.Sprintf("padding-top:2px;%scolor:%s;white-space:nowrap;", r.sizeLine(o.TextSize, o.TextSize+6), r.muted)))
+		b.WriteString(r.line(r.textSpan(job, r.muted), fmt.Sprintf("padding-top:2px;%scolor:%s;%s", r.sizeLine(o.TextSize, o.TextSize+6), r.muted, r.nameWrapCSS())))
 	}
 	if company != "" {
-		b.WriteString(r.line(r.textSpan(company, o.Accent), fmt.Sprintf("%sfont-weight:bold;color:%s;white-space:nowrap;", r.sizeLine(o.TextSize, o.TextSize+6), o.Accent)))
+		b.WriteString(r.line(r.textSpan(company, o.Accent), fmt.Sprintf("%sfont-weight:bold;color:%s;%s", r.sizeLine(o.TextSize, o.TextSize+6), o.Accent, r.nameWrapCSS())))
 	}
 	return b.String()
 }
@@ -769,7 +769,7 @@ func (r renderer) contactCell(c contact) string {
 		label = fmt.Sprintf(`<span class="wc-sig-t" style="color:%s;-webkit-text-fill-color:%s;">%s</span>&nbsp;&nbsp;`, r.muted, r.muted, esc(c.label))
 	}
 	if r.mobile() {
-		fmt.Fprintf(&b, `<td valign="middle" style="font-size:%dpx;%scolor:%s;-webkit-text-fill-color:%s;%s">%s%s</td>`, ts, r.lineHeightStyle(ts), r.text, r.text, nowrapContact, label, c.html)
+		fmt.Fprintf(&b, `<td valign="middle" style="font-size:%dpx;%scolor:%s;-webkit-text-fill-color:%s;%s">%s%s</td>`, ts, r.lineHeightStyle(ts), r.text, r.text, r.contactWrapCSS(), label, c.html)
 	} else {
 		fmt.Fprintf(&b, `<td valign="middle" style="font-size:%dpx;line-height:%dpx;color:%s;%s">%s%s</td>`, ts, lh, r.text, nowrapContact, label, c.html)
 	}
@@ -861,7 +861,7 @@ func (r renderer) buttonColors(primary bool) (bg, fg, border string) {
 func (r renderer) buttonLabelInner(label, fg string) string {
 	return fmt.Sprintf(
 		`<span class="wc-sig-a" style="color:%s;-webkit-text-fill-color:%s;text-decoration:none;%sfont-weight:bold;font-family:%s;%s">%s</span>`,
-		fg, fg, r.sizeLine(r.o.TextSize-1, 16), r.font, nowrapContact, esc(label),
+		fg, fg, r.sizeLine(r.o.TextSize-1, 16), r.font, r.contactWrapCSS(), esc(label),
 	)
 }
 
@@ -879,7 +879,7 @@ func (r renderer) button(label, href string, primary bool) string {
 	}
 	// Keep the default card CTA markup unchanged; only the booking button uses a nested icon/label table.
 	return fmt.Sprintf(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center"%s style="%sborder:1px solid %s;border-radius:4px;padding:6px 14px;mso-padding-alt:6px 14px;%s"><a href="%s" target="_blank" x-apple-data-detectors="false" style="color:%s;text-decoration:none;font-size:%dpx;line-height:16px;font-weight:bold;font-family:%s;display:inline-block;%s"><span class="wc-sig-a" style="color:%s;-webkit-text-fill-color:%s;text-decoration:none;font-size:%dpx;line-height:16px;font-weight:bold;font-family:%s;%s">%s</span></a></td></tr></table>`,
-		bgAttr, bgCSS, border, nowrapContact, esc(h), fg, r.o.TextSize-1, r.font, nowrapContact, fg, fg, r.o.TextSize-1, r.font, nowrapContact, esc(label))
+		bgAttr, bgCSS, border, r.contactWrapCSS(), esc(h), fg, r.o.TextSize-1, r.font, r.contactWrapCSS(), fg, fg, r.o.TextSize-1, r.font, r.contactWrapCSS(), esc(label))
 }
 
 // bookingButton adds a calendar icon beside the label (two table cells) for narrow media columns.
@@ -902,7 +902,7 @@ func (r renderer) bookingButton(label, href string, primary bool) string {
 	}
 	labelCell := fmt.Sprintf(
 		`<td valign="middle" style="%s%sfont-weight:bold;font-family:%s;mso-line-height-rule:exactly;">%s</td>`,
-		nowrapContact, r.sizeLine(r.o.TextSize-1, 16), r.font, r.buttonLabelInner(label, fg),
+		r.contactWrapCSS(), r.sizeLine(r.o.TextSize-1, 16), r.font, r.buttonLabelInner(label, fg),
 	)
 	var inner string
 	if showIcon {
@@ -925,7 +925,7 @@ func (r renderer) bookingButton(label, href string, primary bool) string {
 	}
 	return fmt.Sprintf(
 		`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center"%s style="%sborder:1px solid %s;border-radius:4px;padding:6px 12px;mso-padding-alt:6px 12px;%s%s"><a href="%s" target="_blank" x-apple-data-detectors="false" style="color:%s;text-decoration:none;font-weight:bold;font-family:%s;display:block;">%s</a></td></tr></table>`,
-		bgAttr, bgCSS, border, r.bookingMinWidth(), nowrapContact, esc(h), fg, r.font, inner,
+		bgAttr, bgCSS, border, r.bookingMinWidth(), r.contactWrapCSS(), esc(h), fg, r.font, inner,
 	)
 }
 
