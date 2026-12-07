@@ -829,6 +829,24 @@ func (r renderer) socials() string {
 	return b.String()
 }
 
+func (r renderer) buttonColors(primary bool) (bg, fg, border string) {
+	bg, fg, border = r.o.Accent, "#ffffff", r.o.Accent
+	if !darkBg(bg) {
+		fg = "#111827"
+	}
+	if !primary {
+		bg, fg = "", r.o.Accent
+	}
+	return bg, fg, border
+}
+
+func (r renderer) buttonLabelInner(label, fg string) string {
+	return fmt.Sprintf(
+		`<span class="wc-sig-a" style="color:%s;-webkit-text-fill-color:%s;text-decoration:none;font-size:%dpx;line-height:16px;font-weight:bold;font-family:%s;%s">%s</span>`,
+		fg, fg, r.o.TextSize-1, r.font, nowrapContact, esc(label),
+	)
+}
+
 // button is a "bulletproof" table button: the colour lives on the cell, so it
 // shows in Outlook and when images are blocked.
 func (r renderer) button(label, href string, primary bool) string {
@@ -836,19 +854,45 @@ func (r renderer) button(label, href string, primary bool) string {
 	if h == "" || label == "" {
 		return ""
 	}
-	bg, fg, border := r.o.Accent, "#ffffff", r.o.Accent
-	if !darkBg(bg) {
-		fg = "#111827"
-	}
-	if !primary {
-		bg, fg = "", r.o.Accent
-	}
+	bg, fg, border := r.buttonColors(primary)
 	bgAttr, bgCSS := "", ""
 	if bg != "" {
 		bgAttr, bgCSS = fmt.Sprintf(` bgcolor="%s"`, bg), "background-color:"+bg+";"
 	}
+	// Keep the default card CTA markup unchanged; only the booking button uses a nested icon/label table.
 	return fmt.Sprintf(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center"%s style="%sborder:1px solid %s;border-radius:4px;padding:6px 14px;mso-padding-alt:6px 14px;%s"><a href="%s" target="_blank" x-apple-data-detectors="false" style="color:%s;text-decoration:none;font-size:%dpx;line-height:16px;font-weight:bold;font-family:%s;display:inline-block;%s"><span class="wc-sig-a" style="color:%s;-webkit-text-fill-color:%s;text-decoration:none;font-size:%dpx;line-height:16px;font-weight:bold;font-family:%s;%s">%s</span></a></td></tr></table>`,
 		bgAttr, bgCSS, border, nowrapContact, esc(h), fg, r.o.TextSize-1, r.font, nowrapContact, fg, fg, r.o.TextSize-1, r.font, nowrapContact, esc(label))
+}
+
+// bookingButton adds a calendar icon beside the label (two table cells) for narrow media columns.
+func (r renderer) bookingButton(label, href string, primary bool) string {
+	h := httpURL(href)
+	if h == "" || label == "" {
+		return ""
+	}
+	bg, fg, border := r.buttonColors(primary)
+	bgAttr, bgCSS := "", ""
+	if bg != "" {
+		bgAttr, bgCSS = fmt.Sprintf(` bgcolor="%s"`, bg), "background-color:"+bg+";"
+	}
+	iconStyle := r.o.IconStyle
+	if iconStyle == "none" {
+		iconStyle = "outline"
+	}
+	iconSrc := r.a.IconBase + IconPath(iconStyle, "calendar", fg)
+	iconCell := fmt.Sprintf(
+		`<td valign="middle" style="padding:0 6px 0 0;line-height:0;font-size:0;mso-line-height-rule:exactly;"><img src="%s" alt="" width="16" height="16" border="0" style="display:block;width:16px;height:16px;border:0;"></td>`,
+		esc(iconSrc),
+	)
+	labelCell := fmt.Sprintf(
+		`<td valign="middle" style="%sfont-size:%dpx;line-height:16px;font-weight:bold;font-family:%s;mso-line-height-rule:exactly;">%s</td>`,
+		nowrapContact, r.o.TextSize-1, r.font, r.buttonLabelInner(label, fg),
+	)
+	inner := `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;"><tr>` + iconCell + labelCell + `</tr></table>`
+	return fmt.Sprintf(
+		`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center"%s style="%sborder:1px solid %s;border-radius:4px;padding:6px 12px;mso-padding-alt:6px 12px;min-width:148px;%s"><a href="%s" target="_blank" x-apple-data-detectors="false" style="color:%s;text-decoration:none;font-weight:bold;font-family:%s;display:block;">%s</a></td></tr></table>`,
+		bgAttr, bgCSS, border, nowrapContact, esc(h), fg, r.font, inner,
+	)
 }
 
 func (r renderer) actionButtonCells() []string {
@@ -858,7 +902,7 @@ func (r renderer) actionButtonCells() []string {
 			cells = append(cells, b)
 		}
 	}
-	if b := r.button(r.o.BookingLabel, r.o.BookingURL, len(cells) == 0); b != "" {
+	if b := r.bookingButton(r.o.BookingLabel, r.o.BookingURL, len(cells) == 0); b != "" {
 		cells = append(cells, b)
 	}
 	return cells
@@ -1288,41 +1332,59 @@ func Render(d carddata.Data, a Assets, o Options) string {
 	if c := r.cta(); c != "" {
 		rows = append(rows, fmt.Sprintf(`<tr><td style="padding:%dpx 0 0 0;%s">%s</td></tr>`, pad, r.alignCSS(), c))
 	}
+	legalMuted := mix(r.muted, map[bool]string{true: o.Background, false: "#ffffff"}[bgDark], 0.15)
 	if o.Disclaimer != nil && *o.Disclaimer != "" {
-		rows = append(rows, fmt.Sprintf(`<tr><td style="padding:%dpx 0 0 0;font-size:10px;line-height:14px;color:%s;%s">%s</td></tr>`,
-			pad, mix(r.muted, map[bool]string{true: o.Background, false: "#ffffff"}[bgDark], 0.15), r.alignCSS(), strings.ReplaceAll(esc(*o.Disclaimer), "\n", "<br>")))
+		rows = append(rows, r.cardLegalRow(cardBG, *o.Disclaimer, legalMuted, pad, false))
 	}
-	fmt.Fprintf(&b, `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">%s</table>`, strings.Join(rows, ""))
+	if strings.TrimSpace(o.Postamble) != "" {
+		rows = append(rows, r.cardLegalRow(cardBG, o.Postamble, legalMuted, pad, true))
+	}
+	var innerRows []string
+	if s := strings.TrimSpace(o.Preamble); s != "" {
+		innerRows = append(innerRows, r.cardPreambleRow(cardBG, s))
+	}
+	innerRows = append(innerRows, rows...)
+	fmt.Fprintf(&b, `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">%s</table>`, strings.Join(innerRows, ""))
 	b.WriteString(`</td></tr></table>`)
 	frag := b.String()
 	if msoWrap {
 		frag += `<!--[if mso]></td></tr></table><![endif]-->`
 	}
-	legalMuted := mix(r.muted, map[bool]string{true: o.Background, false: "#ffffff"}[bgDark], 0.15)
-	pre := freeTextBlock(o.Preamble, r.text, r.align, o.TextSize, false)
-	post := freeTextBlock(o.Postamble, legalMuted, r.align, 10, true)
-	return pre + frag + post
+	return frag
 }
 
-func freeTextBlock(text, color, align string, size int, top bool) string {
-	text = strings.TrimSpace(text)
-	if text == "" {
+func plainTextToHTML(s string) string {
+	return strings.ReplaceAll(esc(strings.TrimSpace(s)), "\n", "<br>")
+}
+
+// cardPreambleRow places the sign-off inside the signature card (explicit colours for iOS dark mode).
+func (r renderer) cardPreambleRow(cardBG, text string) string {
+	body := plainTextToHTML(text)
+	if body == "" {
 		return ""
 	}
-	if size <= 0 {
-		size = 13
+	return fmt.Sprintf(
+		`<tr><td bgcolor="%s" style="background-color:%s;padding:0 0 12px 0;font-size:%dpx;line-height:%dpx;color:%s;-webkit-text-fill-color:%s;%s"><span class="wc-sig-t" style="color:%s;-webkit-text-fill-color:%s;">%s</span></td></tr>`,
+		cardBG, cardBG, r.o.TextSize, r.o.TextSize+6, r.text, r.text, r.alignCSS(), r.text, r.text, body,
+	)
+}
+
+func (r renderer) cardLegalRow(cardBG, text, color string, pad int, afterDisclaimer bool) string {
+	body := plainTextToHTML(text)
+	if body == "" {
+		return ""
 	}
-	pad := "padding:0 0 12px 0;"
-	if top {
-		pad = "padding:12px 0 0 0;font-size:10px;line-height:14px;"
+	top := pad
+	if afterDisclaimer {
+		top = pad / 2
+		if top < 4 {
+			top = 4
+		}
 	}
-	al := ""
-	if align == "center" {
-		al = "text-align:center;"
-	}
-	body := strings.ReplaceAll(esc(text), "\n", "<br>")
-	return fmt.Sprintf(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="%d" style="border-collapse:collapse;width:%dpx;"><tr><td style="%sfont-size:%dpx;line-height:%dpx;color:%s;-webkit-text-fill-color:%s;%s"><span class="wc-sig-t" style="color:%s;-webkit-text-fill-color:%s;">%s</span></td></tr></table>`,
-		emailTableWidth, emailTableWidth, pad, size, size+6, color, color, al, color, color, body)
+	return fmt.Sprintf(
+		`<tr><td bgcolor="%s" style="background-color:%s;padding:%dpx 0 0 0;font-size:10px;line-height:14px;color:%s;-webkit-text-fill-color:%s;%s"><span class="wc-sig-t" style="color:%s;-webkit-text-fill-color:%s;">%s</span></td></tr>`,
+		cardBG, cardBG, top, color, color, r.alignCSS(), color, color, body,
+	)
 }
 
 // Document wraps the fragment in a standalone HTML page (preview and .html
