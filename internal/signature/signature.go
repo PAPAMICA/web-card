@@ -859,9 +859,9 @@ func (r renderer) button(label, href string, primary bool) string {
 	if bg != "" {
 		bgAttr, bgCSS = fmt.Sprintf(` bgcolor="%s"`, bg), "background-color:"+bg+";"
 	}
-	inner := r.buttonLabelInner(label, fg)
-	return fmt.Sprintf(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center"%s style="%sborder:1px solid %s;border-radius:4px;padding:6px 14px;mso-padding-alt:6px 14px;%s"><a href="%s" target="_blank" x-apple-data-detectors="false" style="color:%s;text-decoration:none;font-weight:bold;font-family:%s;display:block;">%s</a></td></tr></table>`,
-		bgAttr, bgCSS, border, nowrapContact, esc(h), fg, r.font, inner)
+	// Keep the default card CTA markup unchanged; only the booking button uses a nested icon/label table.
+	return fmt.Sprintf(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center"%s style="%sborder:1px solid %s;border-radius:4px;padding:6px 14px;mso-padding-alt:6px 14px;%s"><a href="%s" target="_blank" x-apple-data-detectors="false" style="color:%s;text-decoration:none;font-size:%dpx;line-height:16px;font-weight:bold;font-family:%s;display:inline-block;%s"><span class="wc-sig-a" style="color:%s;-webkit-text-fill-color:%s;text-decoration:none;font-size:%dpx;line-height:16px;font-weight:bold;font-family:%s;%s">%s</span></a></td></tr></table>`,
+		bgAttr, bgCSS, border, nowrapContact, esc(h), fg, r.o.TextSize-1, r.font, nowrapContact, fg, fg, r.o.TextSize-1, r.font, nowrapContact, esc(label))
 }
 
 // bookingButton adds a calendar icon beside the label (two table cells) for narrow media columns.
