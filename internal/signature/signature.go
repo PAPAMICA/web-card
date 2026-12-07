@@ -1275,11 +1275,8 @@ func Document(fragment string, dark bool) string {
 
 // CopyPage is a public, selectable HTML page opened on a phone to copy the signature
 // when rich clipboard APIs are unavailable (e.g. Apple Mail on iOS).
-func CopyPage(fragment, instructions string) string {
-	inst := strings.TrimSpace(instructions)
-	if inst != "" {
-		inst = `<p style="margin:0 0 16px;font-family:system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.45;color:#334155;max-width:640px;">` + esc(inst) + `</p>`
-	}
-	return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><title>Signature</title></head><body style="margin:0;padding:16px;background:#f8fafc;color-scheme:light only;-webkit-user-select:text;user-select:text;">` + inst +
+// The page contains only the signature itself: no copy instructions or other chrome.
+func CopyPage(fragment string) string {
+	return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><title>Signature</title></head><body style="margin:0;padding:16px;background:#f8fafc;color-scheme:light only;-webkit-user-select:text;user-select:text;">` +
 		`<div id="signature" style="display:inline-block;max-width:100%;">` + fragment + `</div></body></html>`
 }
