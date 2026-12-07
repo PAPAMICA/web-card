@@ -49,6 +49,16 @@ func TestSignatureAssetURLsAbsoluteHTTPS(t *testing.T) {
 		t.Fatalf("public page must be fragment-only, got %s", truncate(pubBody))
 	}
 
+	mobile := e.do("GET", "/"+card.PublicID+"/signature?format=mobile&qr=1", nil)
+	expect(t, mobile, 200, "public mobile signature page")
+	mob := mobile.Body.String()
+	if strings.Contains(mob, `width="600"`) || !strings.Contains(mob, "wc-sig-ios") {
+		t.Fatalf("mobile public page must be fluid iOS shell, got %s", truncate(mob))
+	}
+	if strings.Contains(mob, "qr.png") {
+		t.Fatal("mobile public page must not include QR")
+	}
+
 	raster := e.do("GET", "/"+card.PublicID+"/avatar.png?v=1", nil)
 	expect(t, raster, 200, "stable avatar url")
 }
