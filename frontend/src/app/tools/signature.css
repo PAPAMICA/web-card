@@ -126,6 +126,8 @@
 .sig-page {
   display: grid;
   gap: 1.5rem;
+  /* Distance sous la barre Personnaliser | Exporter (sticky top:0) pour l’aperçu collant */
+  --sig-sticky-toolbar-offset: 4.5rem;
 }
 
 .sig-page-toolbar {
@@ -164,7 +166,11 @@
 @media (min-width: 1024px) {
   .sig-workspace {
     grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
-    align-items: start;
+  }
+
+  /* Colonne aperçu aussi haute que la personnalisation : requis pour que sticky ait une piste */
+  .sig-preview-column {
+    min-width: 0;
   }
 }
 
@@ -182,8 +188,8 @@
 
 .sig-preview-sticky {
   position: sticky;
-  top: 1rem;
-  max-height: calc(100vh - 2rem);
+  top: var(--sig-sticky-toolbar-offset, 4.5rem);
+  max-height: calc(100vh - var(--sig-sticky-toolbar-offset, 4.5rem) - 1rem);
   overflow-y: auto;
   overscroll-behavior: contain;
 }

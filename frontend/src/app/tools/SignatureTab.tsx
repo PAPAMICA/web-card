@@ -743,8 +743,8 @@ export function SignatureTab({ card, onCard }: { card: Card; onCard?: (c: Card) 
           </Panel>
         </section>
 
-        <aside className="hidden lg:block" aria-label={t('signature.preview')}>
-          <div className="sig-preview-sticky">
+        <aside className="sig-preview-column hidden lg:block" aria-label={t('signature.preview')}>
+          <div className="sig-preview-sticky" data-testid="signature-preview-sticky">
             <Panel title={t('signature.preview')} actions={previewModeControls}>
               {previewFrame}
               <p className="mt-3 text-xs text-muted">{t('signature.savedDataHint')}</p>
