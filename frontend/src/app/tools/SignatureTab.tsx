@@ -348,6 +348,10 @@ export function SignatureTab({ card, onCard }: { card: Card; onCard?: (c: Card) 
   const [saving, setSaving] = useState(false)
   const [copied, setCopied] = useState<'' | 'rich' | 'html'>('')
   const [client, setClient] = useState<ExportClient>('gmail')
+  const [pageTab, setPageTab] = useState<'customize' | 'export'>('customize')
+  const customizeRef = useRef<HTMLElement>(null)
+  const exportRef = useRef<HTMLElement>(null)
+  const mobilePreviewRef = useRef<HTMLDetailsElement>(null)
   const up = (p: Partial<SigOptions>) => setO((x) => ({ ...x, ...p }))
   const toggle = (f: SigToggle, v: boolean) => setO((x) => ({ ...x, show: { ...x.show, [f]: v } }))
 
@@ -468,6 +472,46 @@ export function SignatureTab({ card, onCard }: { card: Card; onCard?: (c: Card) 
     }
   }
 
+  function scrollSigSection(target: 'customize' | 'export') {
+    setPageTab(target)
+    const el = (target === 'export' ? exportRef : customizeRef).current
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  function openMobilePreview() {
+    const d = mobilePreviewRef.current
+    if (!d) return
+    d.open = true
+    d.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  const previewModeControls = (
+    <div className="flex flex-wrap gap-2">
+      <Segmented
+        value={mobile ? 'mobile' : 'desktop'}
+        onChange={(v) => setMobile(v === 'mobile')}
+        items={[
+          { id: 'desktop', label: t('signature.previewDesktop') },
+          { id: 'mobile', label: t('signature.previewMobile') },
+        ]}
+      />
+      <Segmented
+        value={dark ? 'dark' : 'light'}
+        onChange={(v) => setDark(v === 'dark')}
+        items={[
+          { id: 'light', label: t('editor.modes.light') },
+          { id: 'dark', label: t('editor.modes.dark') },
+        ]}
+      />
+    </div>
+  )
+
+  const previewFrame = (
+    <div className={cx('signature-frame', dark && 'signature-frame-dark', mobile && 'signature-frame-mobile')}>
+      <AutoFrame key={src + String(dark)} src={`${src}${dark ? '&dark=1' : ''}`} title={t('signature.preview')} />
+    </div>
+  )
+
   function moveBlock(i: number, delta: number) {
     setO((x) => {
       const order = x.block_order.slice()
@@ -479,18 +523,41 @@ export function SignatureTab({ card, onCard }: { card: Card; onCard?: (c: Card) 
   }
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[420px_minmax(0,1fr)]">
-      <Panel
-        title={t('signature.options')}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {dirty && <span className="text-xs text-muted">{t('signature.unsaved')}</span>}
-            <Button size="sm" onClick={saveOptions} disabled={saving || !dirty}>
-              {t('signature.save')}
-            </Button>
-          </div>
-        }
-      >
+    <div className="sig-page">
+      <header className="sig-page-toolbar">
+        <Segmented
+          value={pageTab}
+          onChange={(v) => scrollSigSection(v as 'customize' | 'export')}
+          items={[
+            { id: 'customize', label: t('signature.tabCustomize') },
+            { id: 'export', label: t('signature.tabExport') },
+          ]}
+        />
+        <div className="sig-page-toolbar-actions">
+          {dirty && <span className="text-xs text-muted">{t('signature.unsaved')}</span>}
+          <Button variant="ghost" size="sm" onClick={() => scrollSigSection('export')}>
+            {t('signature.goExport')}
+          </Button>
+          <Button size="sm" onClick={saveOptions} disabled={saving || !dirty}>
+            {t('signature.save')}
+          </Button>
+        </div>
+      </header>
+
+      <details ref={mobilePreviewRef} className="sig-mobile-preview">
+        <summary>{t('signature.preview')}</summary>
+        <div className="mt-3 grid gap-3">
+          {previewModeControls}
+          {previewFrame}
+        </div>
+      </details>
+      <button type="button" className="sig-preview-fab" onClick={openMobilePreview}>
+        {t('signature.openPreview')}
+      </button>
+
+      <div className="sig-workspace">
+        <section ref={customizeRef} className="sig-customize" aria-label={t('signature.tabCustomize')}>
+          <Panel title={t('signature.options')}>
         <div className="grid gap-3">
           <Group title={t('signature.preamble')} open>
             <Textarea aria-label={t('signature.preamble')} hint={t('signature.preambleHint')} rows={2} maxLength={800} value={o.preamble} onChange={(e) => up({ preamble: e.target.value })} />
@@ -657,63 +724,20 @@ export function SignatureTab({ card, onCard }: { card: Card; onCard?: (c: Card) 
             {t('signature.reset')}
           </Button>
         </div>
-      </Panel>
-      <div className="grid content-start gap-4">
-        <Panel
-          title={t('signature.preview')}
-          actions={
-            <div className="flex flex-wrap gap-2">
-              <Segmented
-                value={mobile ? 'mobile' : 'desktop'}
-                onChange={(v) => setMobile(v === 'mobile')}
-                items={[
-                  { id: 'desktop', label: t('signature.previewDesktop') },
-                  { id: 'mobile', label: t('signature.previewMobile') },
-                ]}
-              />
-              <Segmented
-                value={dark ? 'dark' : 'light'}
-                onChange={(v) => setDark(v === 'dark')}
-                items={[
-                  { id: 'light', label: t('editor.modes.light') },
-                  { id: 'dark', label: t('editor.modes.dark') },
-                ]}
-              />
-            </div>
-          }
-        >
-          <div className={cx('signature-frame', dark && 'signature-frame-dark', mobile && 'signature-frame-mobile')}>
-            <AutoFrame key={src + dark} src={`${src}${dark ? '&dark=1' : ''}`} title={t('signature.preview')} />
+          </Panel>
+        </section>
+
+        <aside className="hidden lg:block" aria-label={t('signature.preview')}>
+          <div className="sig-preview-sticky">
+            <Panel title={t('signature.preview')} actions={previewModeControls}>
+              {previewFrame}
+              <p className="mt-3 text-xs text-muted">{t('signature.savedDataHint')}</p>
+            </Panel>
           </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button onClick={copyRich}>
-              {copied === 'rich' ? <IconCheck size={16} /> : <IconCopy size={16} />}
-              {t('signature.copy')}
-            </Button>
-            <Button variant="secondary" onClick={copyHtml}>
-              {copied === 'html' ? <IconCheck size={16} /> : <IconCode size={16} />}
-              {t('signature.copyHtml')}
-            </Button>
-            <AButton variant="ghost" size="md" href={`${src}&download=1`}>
-              <IconDownload size={16} />
-              .html
-            </AButton>
-            <Button
-              variant="ghost"
-              onClick={async () => {
-                if (await copyText(publicSigUrl)) toast(t('common.copied'))
-              }}
-            >
-              <IconCopy size={16} />
-              {t('signature.publicSigUrl')}
-            </Button>
-          </div>
-          <p className="mt-2 text-xs text-muted">{t('signature.savedDataHint')}</p>
-          <p className="mt-1 text-xs text-muted">{t('signature.publicSigHint')}</p>
-          <p className="mt-3 text-sm font-medium text-ink">{t('signature.selectCopyTitle')}</p>
-          <p className="mt-1 text-xs text-muted">{t('signature.selectCopyHint')}</p>
-          <iframe src={publicSigUrl} title={t('signature.selectCopyTitle')} className="signature-frame mt-2 min-h-[120px] w-full border border-line rounded-lg bg-surface" />
-        </Panel>
+        </aside>
+      </div>
+
+      <section ref={exportRef} className="sig-export" aria-label={t('signature.tabExport')}>
         <Panel title={t('signature.exportTitle')}>
           <Tabs
             value={client}
@@ -758,8 +782,37 @@ export function SignatureTab({ card, onCard }: { card: Card; onCard?: (c: Card) 
               </Button>
             )}
           </div>
+          <div className="mt-4 grid gap-3 border-t border-line pt-4">
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={copyRich}>
+                {copied === 'rich' ? <IconCheck size={16} /> : <IconCopy size={16} />}
+                {t('signature.copy')}
+              </Button>
+              <Button variant="secondary" onClick={copyHtml}>
+                {copied === 'html' ? <IconCheck size={16} /> : <IconCode size={16} />}
+                {t('signature.copyHtml')}
+              </Button>
+              <AButton variant="ghost" size="md" href={`${src}&download=1`}>
+                <IconDownload size={16} />
+                {t('signature.downloadHtm')}
+              </AButton>
+              <Button
+                variant="ghost"
+                onClick={async () => {
+                  if (await copyText(publicSigUrl)) toast(t('common.copied'))
+                }}
+              >
+                <IconCopy size={16} />
+                {t('signature.publicSigUrl')}
+              </Button>
+            </div>
+            <p className="text-xs text-muted">{t('signature.publicSigHint')}</p>
+            <p className="text-sm font-medium text-ink">{t('signature.selectCopyTitle')}</p>
+            <p className="text-xs text-muted">{t('signature.selectCopyHint')}</p>
+            <iframe src={publicSigUrl} title={t('signature.selectCopyTitle')} className="signature-frame mt-1 min-h-[120px] w-full border border-line rounded-lg bg-surface" />
+          </div>
         </Panel>
-      </div>
+      </section>
     </div>
   )
 }

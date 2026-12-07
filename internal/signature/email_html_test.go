@@ -120,12 +120,15 @@ func TestAllLayoutsExportedEmailHTML(t *testing.T) {
 
 func TestCopyPageEmbedsFragmentWithoutNarrowWrapper(t *testing.T) {
 	frag := Render(sample(), assets, Options{Show: all(), BookingURL: "https://cal.example/ada", BookingLabel: "Prendre RDV"})
-	page := CopyPage(frag, "hint")
+	page := CopyPage(frag)
 	if strings.Contains(page, "max-width:420") {
 		t.Fatal("public copy page must not narrow the signature")
 	}
 	if !strings.Contains(page, frag) {
 		t.Fatal("public page must embed the same fragment as the in-app copy API")
+	}
+	if strings.Contains(page, "<p style=") || strings.Contains(page, "<title>") {
+		t.Fatal("public copy page must not include instructions or a document title")
 	}
 }
 

@@ -44,8 +44,9 @@ func TestSignatureAssetURLsAbsoluteHTTPS(t *testing.T) {
 	if !strings.Contains(csp, "frame-ancestors 'self'") {
 		t.Fatalf("public signature CSP lacks frame-ancestors: %q", csp)
 	}
-	if !strings.Contains(pub.Body.String(), "<div id=\"signature\"") {
-		t.Fatal("public page must expose selectable signature block")
+	pubBody := pub.Body.String()
+	if !strings.Contains(pubBody, "wc-sig-bg") || strings.Contains(pubBody, "Sélectionner tout") || strings.Contains(pubBody, "Select All") {
+		t.Fatalf("public page must be fragment-only, got %s", truncate(pubBody))
 	}
 
 	raster := e.do("GET", "/"+card.PublicID+"/avatar.png?v=1", nil)

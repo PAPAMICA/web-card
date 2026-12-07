@@ -477,14 +477,7 @@ func (s *Server) handlePublicSignaturePage(w http.ResponseWriter, r *http.Reques
 	w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "private, no-store")
-	_, _ = w.Write([]byte(signature.CopyPage(frag, signatureCopyHint(langOf(r)))))
-}
-
-func signatureCopyHint(lang string) string {
-	if lang == "en" {
-		return "Long-press the signature below, choose Select All, then Copy. In Mail, paste into your signature."
-	}
-	return "Appuyez longuement sur la signature ci-dessous, touchez Sélectionner tout, puis Copier. Dans Mail, collez dans votre signature."
+	_, _ = w.Write([]byte(signature.CopyPage(frag)))
 }
 
 // handlePublicSigRaster serves stable /{id}/avatar.png, /logo.png, /logo-dark.png and /banner.png

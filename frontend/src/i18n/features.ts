@@ -263,6 +263,10 @@ export const featuresFr = {
     exportHtml: 'HTML brut',
     downloadHtm: 'Télécharger .html',
     clients: { gmail: 'Gmail', outlook_web: 'Outlook (web)', outlook_desktop: 'Outlook (bureau)', apple_mac: 'Mail (Mac)', apple_ios: 'Mail (iPhone)', thunderbird: 'Thunderbird', html: 'HTML brut' },
+    tabCustomize: 'Personnaliser',
+    tabExport: 'Exporter',
+    goExport: 'Aller à l’export',
+    openPreview: 'Aperçu',
   },
   vbg: {
     hint: 'Un fond d’écran à vos couleurs pour Teams, Zoom ou Meet. Le centre reste dégagé pour votre visage.',
@@ -599,6 +603,10 @@ export const featuresEn: typeof featuresFr = {
     exportHtml: 'Raw HTML',
     downloadHtm: 'Download .html',
     clients: { gmail: 'Gmail', outlook_web: 'Outlook (web)', outlook_desktop: 'Outlook (desktop)', apple_mac: 'Mail (Mac)', apple_ios: 'Mail (iPhone)', thunderbird: 'Thunderbird', html: 'Raw HTML' },
+    tabCustomize: 'Customize',
+    tabExport: 'Export',
+    goExport: 'Go to export',
+    openPreview: 'Preview',
   },
   vbg: {
     hint: 'A background in your colours for Teams, Zoom or Meet. The centre stays clear for your face.',
