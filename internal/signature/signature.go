@@ -1365,7 +1365,7 @@ func Render(d carddata.Data, a Assets, o Options) string {
 	innerRows = append(innerRows, rows...)
 	innerHTML := strings.Join(innerRows, "")
 	if radius > 0 {
-		innerRows = finishCardRows(innerRows, cardBG, radius)
+		innerRows = finishCardRows(innerRows, cardBG, r.text, radius)
 		innerHTML = strings.Join(innerRows, "")
 	}
 	fmt.Fprintf(&b, `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">%s</table>`, innerHTML)

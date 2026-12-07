@@ -152,7 +152,7 @@ func TestPreamblePostambleInsideCardBackground(t *testing.T) {
 		t.Fatalf("preamble and postamble must live inside the signature card table (pre=%d card=%d post=%d)", idxPre, idxCard, idxPost)
 	}
 	chunk := out[max(0, idxPost-400):min(len(out), idxPost+120)]
-	if !strings.Contains(chunk, "#f3f4f6") || !strings.Contains(chunk, `-webkit-text-fill-color:`) {
+	if !strings.Contains(chunk, `bgcolor="#f3f4f6"`) || !strings.Contains(chunk, "background-color:#f3f4f6") || !strings.Contains(chunk, `-webkit-text-fill-color:`) {
 		t.Fatal("legal text on coloured card must set bgcolor and explicit text fill colour on the row td")
 	}
 }
