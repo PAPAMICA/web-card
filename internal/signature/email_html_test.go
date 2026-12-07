@@ -132,6 +132,49 @@ func TestCopyPageEmbedsFragmentWithoutNarrowWrapper(t *testing.T) {
 	}
 }
 
+func TestDocumentColorSchemeMetaOnlyInFullHTML(t *testing.T) {
+	frag := Render(sample(), assets, Options{Show: all(), Preamble: "Cordialement,", Postamble: "Mention légale."})
+	if strings.Contains(frag, `<meta name="color-scheme"`) {
+		t.Fatal("fragment must not include color-scheme meta tags")
+	}
+	doc := Document(frag, false)
+	if !strings.Contains(doc, `<meta name="color-scheme" content="light only">`) || !strings.Contains(doc, `<meta name="supported-color-schemes" content="light only">`) {
+		t.Fatal("full HTML export must declare light-only color scheme")
+	}
+}
+
+func TestPreamblePostambleInsideCardBackground(t *testing.T) {
+	out := Render(sample(), assets, Options{Show: all(), Background: "#f3f4f6", Preamble: "Cordialement,", Postamble: "Confidentiel — https://example.com/privacy"})
+	idxPre := strings.Index(out, "Cordialement,")
+	idxCard := strings.Index(out, `class="wc-sig-bg"`)
+	idxPost := strings.Index(out, "Confidentiel")
+	if idxPre < 0 || idxCard < 0 || idxPost < 0 || idxPre < idxCard || idxPost < idxCard {
+		t.Fatalf("preamble and postamble must live inside the signature card table (pre=%d card=%d post=%d)", idxPre, idxCard, idxPost)
+	}
+	chunk := out[max(0, idxPost-280):min(len(out), idxPost+120)]
+	if !strings.Contains(chunk, `bgcolor="#f3f4f6"`) || !strings.Contains(chunk, `-webkit-text-fill-color:`) {
+		t.Fatal("legal text on coloured card must set bgcolor and explicit text fill colour on the row td")
+	}
+}
+
+func TestBookingButtonIconAndLabelCells(t *testing.T) {
+	out := Render(sample(), assets, Options{Layout: "corporate", Show: all(), PhotoPos: "left", LogoPos: "left", ButtonPosition: "media", Background: "#f3f4f6", BookingURL: "https://cal.example/ada", BookingLabel: "Prendre RDV"})
+	idx := strings.Index(out, "Prendre RDV")
+	if idx < 0 {
+		t.Fatal("missing booking button")
+	}
+	chunk := out[max(0, idx-900):min(len(out), idx+200)]
+	if !strings.Contains(chunk, "/sig-icons/") || !strings.Contains(chunk, "calendar") {
+		t.Fatal("booking button must include a calendar icon")
+	}
+	if strings.Count(chunk, "white-space:nowrap") < 2 {
+		t.Fatal("booking label cell must stay nowrap")
+	}
+	if strings.Count(chunk, "<td") < 3 {
+		t.Fatal("booking button must use nested table cells for icon and label")
+	}
+}
+
 func TestExplicitColorsOnCustomBackground(t *testing.T) {
 	out := Render(sample(), assets, Options{Layout: "corporate", Show: all(), Background: "#e5e7eb", Text: "#111827"})
 	assertExportedEmailHTML(t, out)
