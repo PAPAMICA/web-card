@@ -1273,13 +1273,9 @@ func Document(fragment string, dark bool) string {
 	return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><title>Signature</title></head><body style="margin:0;padding:20px;background-color:` + bg + `;color-scheme:light only;">` + fragment + `</body></html>`
 }
 
-// CopyPage is a public, selectable HTML page opened on a phone to copy the signature
-// when rich clipboard APIs are unavailable (e.g. Apple Mail on iOS).
-func CopyPage(fragment, instructions string) string {
-	inst := strings.TrimSpace(instructions)
-	if inst != "" {
-		inst = `<p style="margin:0 0 16px;font-family:system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.45;color:#334155;max-width:640px;">` + esc(inst) + `</p>`
-	}
-	return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><title>Signature</title></head><body style="margin:0;padding:16px;background:#f8fafc;color-scheme:light only;-webkit-user-select:text;user-select:text;">` + inst +
-		`<div id="signature" style="display:inline-block;max-width:100%;">` + fragment + `</div></body></html>`
+// CopyPage is a minimal selectable HTML shell for the public signature URL (e.g. iOS
+// Mail copy). It embeds the same fragment as the in-app copy API, with no instructions
+// or decorative chrome around the signature block.
+func CopyPage(fragment string) string {
+	return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"></head><body style="margin:0;padding:0;color-scheme:light only;-webkit-user-select:text;user-select:text;">` + fragment + `</body></html>`
 }
