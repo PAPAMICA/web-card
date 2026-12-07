@@ -870,25 +870,38 @@ func (r renderer) bookingButton(label, href string, primary bool) string {
 	if h == "" || label == "" {
 		return ""
 	}
+	label, showIcon := prepareBookingLabel(label)
+	if label == "" {
+		return ""
+	}
 	bg, fg, border := r.buttonColors(primary)
 	bgAttr, bgCSS := "", ""
 	if bg != "" {
 		bgAttr, bgCSS = fmt.Sprintf(` bgcolor="%s"`, bg), "background-color:"+bg+";"
 	}
-	iconStyle := r.o.IconStyle
-	if iconStyle == "none" {
-		iconStyle = "outline"
-	}
-	iconSrc := r.a.IconBase + IconPath(iconStyle, "calendar", fg)
-	iconCell := fmt.Sprintf(
-		`<td valign="middle" style="padding:0 6px 0 0;line-height:0;font-size:0;mso-line-height-rule:exactly;"><img src="%s" alt="" width="16" height="16" border="0" style="display:block;width:16px;height:16px;border:0;"></td>`,
-		esc(iconSrc),
-	)
 	labelCell := fmt.Sprintf(
 		`<td valign="middle" style="%sfont-size:%dpx;line-height:16px;font-weight:bold;font-family:%s;mso-line-height-rule:exactly;">%s</td>`,
 		nowrapContact, r.o.TextSize-1, r.font, r.buttonLabelInner(label, fg),
 	)
-	inner := `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;"><tr>` + iconCell + labelCell + `</tr></table>`
+	var inner string
+	if showIcon {
+		iconHex := fg
+		if primary && bg != "" {
+			iconHex = "#ffffff"
+		}
+		iconStyle := r.o.IconStyle
+		if iconStyle == "none" || iconStyle == "outline" {
+			iconStyle = "filled"
+		}
+		iconSrc := r.a.IconBase + IconPath(iconStyle, "calendar", iconHex)
+		iconCell := fmt.Sprintf(
+			`<td valign="middle" style="padding:0 6px 0 0;line-height:0;font-size:0;mso-line-height-rule:exactly;"><img src="%s" alt="" width="16" height="16" border="0" style="display:block;width:16px;height:16px;border:0;"></td>`,
+			esc(iconSrc),
+		)
+		inner = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;"><tr>` + iconCell + labelCell + `</tr></table>`
+	} else {
+		inner = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr>` + labelCell + `</tr></table>`
+	}
 	return fmt.Sprintf(
 		`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center"%s style="%sborder:1px solid %s;border-radius:4px;padding:6px 12px;mso-padding-alt:6px 12px;min-width:148px;%s"><a href="%s" target="_blank" x-apple-data-detectors="false" style="color:%s;text-decoration:none;font-weight:bold;font-family:%s;display:block;">%s</a></td></tr></table>`,
 		bgAttr, bgCSS, border, nowrapContact, esc(h), fg, r.font, inner,
@@ -1277,16 +1290,22 @@ func Render(d carddata.Data, a Assets, o Options) string {
 	}
 	bgAttr := fmt.Sprintf(` bgcolor="%s"`, cardBG)
 	bgCSS := "background-color:" + cardBG + ";"
+	tableCollapse := "border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;"
 	if radius > 0 {
-		bgCSS += fmt.Sprintf("border-collapse:separate;border-radius:%dpx;", radius)
+		bgCSS += fmt.Sprintf("border-radius:%dpx;overflow:hidden;", radius)
+		tableCollapse = "border-collapse:separate;border-spacing:0;mso-table-lspace:0pt;mso-table-rspace:0pt;"
 	}
 	if o.BorderWidth > 0 && o.BorderColor != "" {
 		bgCSS += fmt.Sprintf("border:%dpx solid %s;", o.BorderWidth, o.BorderColor)
 	}
-	fmt.Fprintf(&b, `<table role="presentation" class="wc-sig-bg" cellpadding="0" cellspacing="0" border="0" width="%d"%s style="border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;width:%dpx;font-family:%s;font-size:%dpx;line-height:%dpx;color:%s;%s">`,
-		emailTableWidth, bgAttr, emailTableWidth, r.font, o.TextSize, o.TextSize+6, r.text, bgCSS)
+	fmt.Fprintf(&b, `<table role="presentation" class="wc-sig-bg" cellpadding="0" cellspacing="0" border="0" width="%d"%s style="%swidth:%dpx;font-family:%s;font-size:%dpx;line-height:%dpx;color:%s;%s">`,
+		emailTableWidth, bgAttr, tableCollapse, emailTableWidth, r.font, o.TextSize, o.TextSize+6, r.text, bgCSS)
 	outerPad := fmt.Sprintf("padding:%dpx %dpx;", pad+4, pad+8)
-	fmt.Fprintf(&b, `<tr><td bgcolor="%s" style="%sbackground-color:%s;color:%s;">`, cardBG, outerPad, cardBG, r.text)
+	if radius > 0 {
+		fmt.Fprintf(&b, `<tr><td style="%scolor:%s;">`, outerPad, r.text)
+	} else {
+		fmt.Fprintf(&b, `<tr><td bgcolor="%s" style="%sbackground-color:%s;color:%s;">`, cardBG, outerPad, cardBG, r.text)
+	}
 
 	var rows []string
 	if o.Layout == "centered" {
@@ -1344,7 +1363,12 @@ func Render(d carddata.Data, a Assets, o Options) string {
 		innerRows = append(innerRows, r.cardPreambleRow(cardBG, s))
 	}
 	innerRows = append(innerRows, rows...)
-	fmt.Fprintf(&b, `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">%s</table>`, strings.Join(innerRows, ""))
+	innerHTML := strings.Join(innerRows, "")
+	if radius > 0 {
+		innerRows = finishCardRows(innerRows, cardBG, radius)
+		innerHTML = strings.Join(innerRows, "")
+	}
+	fmt.Fprintf(&b, `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">%s</table>`, innerHTML)
 	b.WriteString(`</td></tr></table>`)
 	frag := b.String()
 	if msoWrap {
