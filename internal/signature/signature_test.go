@@ -154,6 +154,13 @@ func TestPhonesOrderLabelsAndKinds(t *testing.T) {
 	}
 }
 
+func TestPreambleAndCustomName(t *testing.T) {
+	out := Render(sample(), assets, Options{Preamble: "Cordialement,", DisplayName: "Ada L.", JobText: "Ingénieure"})
+	if !strings.Contains(out, "Cordialement,") || !strings.Contains(out, "Ada L.") || !strings.Contains(out, "Ingénieure") {
+		t.Fatalf("custom preamble/text: %s", out)
+	}
+}
+
 func TestSwapPhotoLogoToggle(t *testing.T) {
 	left := Render(sample(), assets, Options{PhotoPos: "left", LogoPos: "right"})
 	swapped := Render(sample(), assets, Options{PhotoPos: "left", LogoPos: "right", SwapPhotoLogo: true})

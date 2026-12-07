@@ -20,7 +20,8 @@ const cardSelectCols = `c.id, c.organization_id, c.public_id, c.slug, c.label, c
 	c.created_at, c.updated_at, c.original_vcard_path, c.vcard_pristine, c.profile, c.owner_user_id, c.font_family,
 	c.video_url, c.disabled_at, c.deleted_at, o.name, o.disabled_at, COALESCE(u.email, ''),
 	c.accent_color, c.qr_style, c.design_id, COALESCE(dz.name, ''), c.logo_dark_path, c.vbg_options,
-	c.legacy_converted_at, c.legacy_converted_to, c.legacy_from_id, COALESCE(c.public_url_id, ''), c.logo_mode`
+	c.legacy_converted_at, c.legacy_converted_to, c.legacy_from_id, COALESCE(c.public_url_id, ''), c.logo_mode,
+	c.signature_options, c.sig_photo_path, c.sig_logo_path`
 
 const cardFrom = ` FROM contact_cards c JOIN organizations o ON o.id = c.organization_id LEFT JOIN users u ON u.id = c.owner_user_id LEFT JOIN card_designs dz ON dz.id = c.design_id `
 
@@ -34,7 +35,8 @@ func scanCard(row pgx.Row) (*models.ContactCard, error) {
 		&c.CreatedAt, &c.UpdatedAt, &c.OriginalVcard, &c.VcardPristine, &c.Profile, &c.OwnerUserID, &c.FontFamily,
 		&c.VideoURL, &c.DisabledAt, &c.DeletedAt, &c.OrganizationName, &c.OrgDisabledAt, &c.OwnerEmail,
 		&c.AccentColor, &c.QRStyle, &c.DesignID, &c.DesignName, &c.LogoDarkPath, &c.VbgOptions,
-		&c.LegacyConvertedAt, &c.LegacyConvertedTo, &c.LegacyFromID, &c.PublicURLID, &c.LogoMode)
+		&c.LegacyConvertedAt, &c.LegacyConvertedTo, &c.LegacyFromID, &c.PublicURLID, &c.LogoMode,
+		&c.SignatureOptions, &c.SigPhotoPath, &c.SigLogoPath)
 	if c.LogoMode == "" {
 		c.LogoMode = models.LogoModeOrg
 	}
@@ -213,7 +215,7 @@ func (s *Store) UpdateCard(ctx context.Context, cardID uuid.UUID, u CardUpdate) 
 
 // SetCardAsset stores the file path of an uploaded image and the public URL in data.
 func (s *Store) SetCardAsset(ctx context.Context, cardID uuid.UUID, kind string, path *string, publicURL string) error {
-	col := map[string]string{"avatar": "avatar_path", "welcome": "welcome_path", "logo": "logo_path", "logo_dark": "logo_dark_path", "banner": "banner_path"}[kind]
+	col := map[string]string{"avatar": "avatar_path", "welcome": "welcome_path", "logo": "logo_path", "logo_dark": "logo_dark_path", "banner": "banner_path", "sig_photo": "sig_photo_path", "sig_logo": "sig_logo_path"}[kind]
 	key := map[string]string{"avatar": "avatar", "welcome": "welcome_screen", "logo": "logo", "banner": "banner"}[kind]
 	if col == "" {
 		return errors.New("type d'image inconnu")
@@ -238,7 +240,7 @@ var cardAssetDataKeys = map[string]string{
 
 // DeleteCardAsset clears a stored image path, removes mirrored data keys and deletes the file when safe.
 func (s *Store) DeleteCardAsset(ctx context.Context, card *models.ContactCard, kind, uploadDir string) error {
-	col := map[string]string{"avatar": "avatar_path", "welcome": "welcome_path", "logo": "logo_path", "logo_dark": "logo_dark_path", "banner": "banner_path"}[kind]
+	col := map[string]string{"avatar": "avatar_path", "welcome": "welcome_path", "logo": "logo_path", "logo_dark": "logo_dark_path", "banner": "banner_path", "sig_photo": "sig_photo_path", "sig_logo": "sig_logo_path"}[kind]
 	if col == "" {
 		return errors.New("type d'image inconnu")
 	}
@@ -254,6 +256,10 @@ func (s *Store) DeleteCardAsset(ctx context.Context, card *models.ContactCard, k
 		oldPath = card.LogoDarkPath
 	case "banner":
 		oldPath = card.BannerPath
+	case "sig_photo":
+		oldPath = card.SigPhotoPath
+	case "sig_logo":
+		oldPath = card.SigLogoPath
 	}
 	key := cardAssetDataKeys[kind]
 	pristine := ""
@@ -328,6 +334,14 @@ func (s *Store) SetCardQRStyle(ctx context.Context, cardID uuid.UUID, style json
 
 func (s *Store) SetCardVbgOptions(ctx context.Context, cardID uuid.UUID, opts json.RawMessage) error {
 	ct, err := s.pool.Exec(ctx, `UPDATE contact_cards SET vbg_options = $2, updated_at = now() WHERE id = $1`, cardID, opts)
+	if err == nil && ct.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	return err
+}
+
+func (s *Store) SetCardSignatureOptions(ctx context.Context, cardID uuid.UUID, opts json.RawMessage) error {
+	ct, err := s.pool.Exec(ctx, `UPDATE contact_cards SET signature_options = $2, updated_at = now() WHERE id = $1`, cardID, opts)
 	if err == nil && ct.RowsAffected() == 0 {
 		return pgx.ErrNoRows
 	}

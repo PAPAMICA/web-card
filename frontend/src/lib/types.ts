@@ -75,7 +75,7 @@ export type CardData = {
   [key: string]: unknown
 }
 
-export type CardAssets = { avatar: string; welcome: string; logo: string; logo_dark?: string; banner: string }
+export type CardAssets = { avatar: string; welcome: string; logo: string; logo_dark?: string; banner: string; sig_photo?: string; sig_logo?: string }
 
 export type WalletStyle = {
   theme: 'classic' | 'modern' | 'minimal' | 'dark'
@@ -119,6 +119,7 @@ export type Card = {
   accent_color: string
   qr_style: Partial<QrStyle>
   vbg_options?: Record<string, unknown>
+  signature_options?: Record<string, unknown>
   design_id?: string
   design_name?: string
   data: CardData

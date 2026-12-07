@@ -698,11 +698,29 @@ const enBase = {
         '3': 'In the Signature section, create a signature and paste (Ctrl/Cmd + V).',
         '4': 'Save changes at the bottom of the page.',
       },
-      outlook: {
+      outlook_web: {
         '1': 'Click "Copy signature".',
-        '2': 'In Outlook, open Settings → Accounts → Signatures (or File → Options → Mail → Signatures).',
+        '2': 'In Outlook on the web, open Settings → Account → Signatures.',
         '3': 'Create a signature and paste it into the editor.',
-        '4': 'Set it as default for new messages and save.',
+        '4': 'Save and set it as default for new messages.',
+      },
+      outlook_desktop: {
+        '1': 'Click "Copy signature" (rich copy).',
+        '2': 'In Outlook desktop: File → Options → Mail → Signatures.',
+        '3': 'Paste into the editor. If layout breaks, use "Copy HTML" or the .html file.',
+        '4': 'Set the signature as default for new messages.',
+      },
+      thunderbird: {
+        '1': 'Click "Copy HTML" or download the .html file.',
+        '2': 'In Thunderbird: Account Settings → your identity → Signature.',
+        '3': 'Enable "Use HTML" and paste the code or insert the file.',
+        '4': 'Confirm and compose a new message to check the result.',
+      },
+      html: {
+        '1': 'Use "Copy HTML" for the full source code.',
+        '2': 'Or download the .html file to edit it locally.',
+        '3': 'Paste the fragment into any client that accepts HTML.',
+        '4': 'Images are loaded from WebCard; recipients need network access to display them.',
       },
       apple_mac: {
         '1': 'Click "Copy signature".',

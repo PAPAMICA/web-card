@@ -7,7 +7,7 @@ import (
 )
 
 // SignatureImageKinds are the stable public asset names used in exported signatures.
-var SignatureImageKinds = []string{"avatar", "logo", "logo-dark", "banner"}
+var SignatureImageKinds = []string{"avatar", "logo", "logo-dark", "banner", "sig-photo", "sig-logo"}
 
 // PublicAssetPath returns a cache-busted stable path for card images
 // (e.g. /{publicID}/avatar.png?v=123).
@@ -16,7 +16,7 @@ func PublicAssetPath(publicID, kind string, version int64) string {
 		return ""
 	}
 	switch kind {
-	case "avatar", "logo", "logo-dark", "banner":
+	case "avatar", "logo", "logo-dark", "banner", "sig-photo", "sig-logo":
 		return "/" + publicID + "/" + kind + ".png?v=" + strconv.FormatInt(version, 10)
 	default:
 		return ""

@@ -137,7 +137,7 @@ func (s *Server) Router() http.Handler {
 	r.Get("/card/{slug}/qr.png", s.withSlug(s.handlePublicQR))
 	r.Get("/card/{slug}/qr.svg", s.withSlug(s.handlePublicQRSVG))
 	r.Get("/card/{slug}/signature", s.withSlug(s.handlePublicSignaturePage))
-	for _, name := range []string{"avatar.png", "logo.png", "logo-dark.png", "banner.png"} {
+	for _, name := range []string{"avatar.png", "logo.png", "logo-dark.png", "banner.png", "sig-photo.png", "sig-logo.png"} {
 		file := name
 		r.Get("/card/{slug}/"+file, s.withSlug(func(w http.ResponseWriter, r *http.Request, c *models.ContactCard) {
 			s.handlePublicSigRaster(w, r, c)
@@ -162,7 +162,7 @@ func (s *Server) Router() http.Handler {
 	r.Get(p+"/embed", s.withPublicID(s.handlePublicEmbed))
 	r.Get(p+"/signature", s.withPublicID(s.handlePublicSignaturePage))
 	r.Get(p+"/assets/{file}", s.withPublicID(s.handlePublicAsset))
-	for _, name := range []string{"avatar.png", "logo.png", "logo-dark.png", "banner.png"} {
+	for _, name := range []string{"avatar.png", "logo.png", "logo-dark.png", "banner.png", "sig-photo.png", "sig-logo.png"} {
 		file := name
 		r.Get(p+"/"+file, s.withPublicID(func(w http.ResponseWriter, r *http.Request, c *models.ContactCard) {
 			s.handlePublicSigRaster(w, r, c)

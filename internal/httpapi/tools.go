@@ -169,8 +169,30 @@ func signatureOptions(q url.Values) (signature.Options, error) {
 	return o, nil
 }
 
+func storedSignatureOpts(c *models.ContactCard) (signature.Options, error) {
+	raw := c.SignatureOptions
+	if len(raw) == 0 || string(raw) == "null" {
+		return signature.Options{}, nil
+	}
+	return signature.NormalizeStored(raw)
+}
+
+func (s *Server) resolveSignatureOptions(r *http.Request, c *models.ContactCard) (signature.Options, error) {
+	if r.URL.Query().Get("cfg") != "" {
+		return signatureOptions(r.URL.Query())
+	}
+	if len(c.SignatureOptions) > 2 && string(c.SignatureOptions) != "{}" {
+		o, err := storedSignatureOpts(c)
+		if err != nil {
+			return o, validationError("options de signature enregistrées invalides")
+		}
+		return o, nil
+	}
+	return signatureOptions(r.URL.Query())
+}
+
 func (s *Server) signatureFor(r *http.Request, c *models.ContactCard) (string, error) {
-	o, err := signatureOptions(r.URL.Query())
+	o, err := s.resolveSignatureOptions(r, c)
 	if err != nil {
 		return "", err
 	}
@@ -183,8 +205,27 @@ func (s *Server) signatureFor(r *http.Request, c *models.ContactCard) (string, e
 		v := brand.LegalFooter
 		o.Disclaimer = &v
 	}
+	// Priority: organisation lock_logo > card/signature logo > none > organisation.
+	// A locked organisation logo can never be bypassed through logo_source.
+	if brand != nil && brand.LockLogo && brand.LogoURL != "" {
+		o.LogoSource = ""
+	}
 	assets := s.signatureAssets(c, d, brand)
+	if o.LogoSource == "card" {
+		assets = s.signatureAssetsCardLogo(c, assets)
+	}
 	return signature.Render(d, assets, o), nil
+}
+
+func (s *Server) signatureAssetsCardLogo(c *models.ContactCard, in signature.Assets) signature.Assets {
+	brand := (*models.OrgBrand)(nil)
+	if c.LogoMode != models.LogoModeNone {
+		// Re-resolve file paths as on the card without organisation brand URLs.
+		d := carddata.Data{}
+		out := s.signatureAssets(c, d, brand)
+		in.Logo, in.LogoDark = out.Logo, out.LogoDark
+	}
+	return in
 }
 
 // handleCardSignature serves the signature as a standalone document. It is shown
@@ -346,6 +387,31 @@ func (s *Server) handlePublicGoogleWallet(w http.ResponseWriter, r *http.Request
 	}
 	s.track(r, c, "wallet.google", nil)
 	http.Redirect(w, r, u, http.StatusFound)
+}
+
+func (s *Server) handleSetSignatureOptions(w http.ResponseWriter, r *http.Request) {
+	c, acc, ok := s.loadCard(w, r)
+	if !ok {
+		return
+	}
+	var in signature.Options
+	r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
+	if err := readJSON(r, &in); err != nil {
+		badRequest(w, "requête invalide")
+		return
+	}
+	raw, err := signature.MarshalStored(in)
+	if err != nil {
+		badRequest(w, err.Error())
+		return
+	}
+	if err := s.store.SetCardSignatureOptions(r.Context(), c.ID, raw); err != nil {
+		s.storeError(w, r, err)
+		return
+	}
+	s.audit(r, "card.signature_saved", "card", c.ID.String(), &c.OrganizationID, nil)
+	updated, _ := s.store.GetCard(r.Context(), c.ID)
+	writeJSON(w, http.StatusOK, s.viewCard(r, updated, acc))
 }
 
 // --- saved virtual background design ---

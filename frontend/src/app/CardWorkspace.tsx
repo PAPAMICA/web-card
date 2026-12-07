@@ -183,7 +183,7 @@ export default function CardWorkspace({ admin }: { admin?: boolean }) {
       {dirty && current !== 'edit' && <p className="mb-4 text-sm text-amber-700">{t('workspace.unsavedHint')}</p>}
       {current === 'edit' && <EditorTab card={card} draft={draft} setDraft={setDraft} onCardChange={applyCardFromServer} />}
       {current === 'share' && <ShareTab card={card} onCardChange={setCard} />}
-      {current === 'signature' && <SignatureTab card={card} />}
+      {current === 'signature' && <SignatureTab card={card} onCard={applyCardFromServer} />}
       {current === 'wallet' && <WalletTab card={card} draft={draft} setDraft={setDraft} fieldErrors={walletErrors} onClearFieldErrors={() => setWalletErrors({})} />}
       {current === 'backgrounds' && <BackgroundTab card={card} onCardChange={setCard} />}
       {current === 'nfc' && <NfcTab card={card} />}

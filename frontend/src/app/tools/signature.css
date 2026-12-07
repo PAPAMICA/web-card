@@ -94,3 +94,31 @@
   color: var(--color-brand-700, var(--color-brand-600));
   text-decoration: underline;
 }
+
+.sig-upload {
+  display: grid;
+  gap: 0.5rem;
+}
+.sig-upload-thumb {
+  max-width: 120px;
+  max-height: 72px;
+  border-radius: 0.5rem;
+  border: 1px solid var(--color-line);
+  object-fit: contain;
+  background: var(--color-surface-muted, #f8fafc);
+}
+.sig-upload-placeholder {
+  width: 120px;
+  height: 72px;
+  border-radius: 0.5rem;
+  border: 1px dashed var(--color-line);
+  background: var(--color-surface-muted, #f8fafc);
+}
+
+.signature-frame-mobile {
+  max-width: 390px;
+  margin-inline: auto;
+  border: 1px solid var(--color-line);
+  border-radius: 1rem;
+  padding: 0.5rem;
+}

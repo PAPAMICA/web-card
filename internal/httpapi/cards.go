@@ -27,6 +27,8 @@ type cardAssets struct {
 	// LogoDark is the optional logo for dark backgrounds (empty: use Logo).
 	LogoDark string `json:"logo_dark,omitempty"`
 	Banner   string `json:"banner"`
+	SigPhoto string `json:"sig_photo,omitempty"`
+	SigLogo  string `json:"sig_logo,omitempty"`
 }
 
 type cardView struct {
@@ -65,6 +67,12 @@ func (s *Server) assetsOf(c *models.ContactCard, brand *models.OrgBrand) cardAss
 	}
 	if c.BannerPath != nil && *c.BannerPath != "" {
 		a.Banner = fileURL(pathID, *c.BannerPath, c.UpdatedAt)
+	}
+	if c.SigPhotoPath != nil && *c.SigPhotoPath != "" {
+		a.SigPhoto = fmt.Sprintf("/%s/sig-photo.png?v=%d", pathID, c.UpdatedAt.Unix())
+	}
+	if c.SigLogoPath != nil && *c.SigLogoPath != "" {
+		a.SigLogo = fmt.Sprintf("/%s/sig-logo.png?v=%d", pathID, c.UpdatedAt.Unix())
 	}
 	return a
 }
@@ -539,7 +547,7 @@ func (s *Server) handleDuplicateCard(w http.ResponseWriter, r *http.Request) {
 
 // --- images ---
 
-var imageKinds = map[string]int{"avatar": 800, "welcome": 1200, "logo": 800, "logo_dark": 800, "banner": 1600}
+var imageKinds = map[string]int{"avatar": 800, "welcome": 1200, "logo": 800, "logo_dark": 800, "banner": 1600, "sig_photo": 800, "sig_logo": 800}
 
 func (s *Server) handleUploadCardImage(w http.ResponseWriter, r *http.Request) {
 	c, acc, ok := s.loadCard(w, r)
