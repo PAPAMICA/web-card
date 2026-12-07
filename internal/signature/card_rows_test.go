@@ -76,7 +76,7 @@ func surfaceRows(html string) []string {
 	if start < 0 {
 		return nil
 	}
-	mark := `border="0" width="100%" style="border-collapse:collapse;width:100%;">`
+	mark := `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">`
 	inner := strings.Index(html[start:], mark)
 	if inner < 0 {
 		return nil

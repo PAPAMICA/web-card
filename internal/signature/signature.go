@@ -681,21 +681,21 @@ func (r renderer) identity() string {
 	if o.Layout == "executive" {
 		nameSize += 2
 	}
-	b.WriteString(r.line(r.textSpan(r.name(), r.text), fmt.Sprintf("font-size:%dpx;line-height:%dpx;font-weight:bold;color:%s;letter-spacing:-0.01em;white-space:nowrap;", nameSize, nameSize+6, r.text)))
+	b.WriteString(r.line(r.textSpan(r.name(), r.text), fmt.Sprintf("%sfont-weight:bold;color:%s;letter-spacing:-0.01em;white-space:nowrap;", r.sizeLine(nameSize, nameSize+6), r.text)))
 	job, company := r.job(), r.company()
 	if o.Layout == "executive" {
 		if t := strings.Join(nonEmpty(job, company), "  ·  "); t != "" {
-			b.WriteString(r.line(r.textSpan(strings.ToUpper(t), r.muted), fmt.Sprintf("padding-top:4px;font-size:%dpx;line-height:%dpx;letter-spacing:0.08em;color:%s;white-space:nowrap;", o.TextSize-2, o.TextSize+4, r.muted)))
+			b.WriteString(r.line(r.textSpan(strings.ToUpper(t), r.muted), fmt.Sprintf("padding-top:4px;%sletter-spacing:0.08em;color:%s;white-space:nowrap;", r.sizeLine(o.TextSize-2, o.TextSize+4), r.muted)))
 		}
 		b.WriteString(fmt.Sprintf(`<tr><td style="padding:%dpx 0 0 0;%s">%s</td></tr>`, r.gap+2, r.alignCSS(),
 			fmt.Sprintf(`<table role="presentation" cellpadding="0" cellspacing="0" border="0"%s><tr><td width="32" height="2" bgcolor="%s" style="width:32px;height:2px;background-color:%s;font-size:0;line-height:0;">&nbsp;</td></tr></table>`, r.alignAttr(), o.Accent, o.Accent)))
 		return b.String()
 	}
 	if job != "" {
-		b.WriteString(r.line(r.textSpan(job, r.muted), fmt.Sprintf("padding-top:2px;font-size:%dpx;line-height:%dpx;color:%s;white-space:nowrap;", o.TextSize, o.TextSize+6, r.muted)))
+		b.WriteString(r.line(r.textSpan(job, r.muted), fmt.Sprintf("padding-top:2px;%scolor:%s;white-space:nowrap;", r.sizeLine(o.TextSize, o.TextSize+6), r.muted)))
 	}
 	if company != "" {
-		b.WriteString(r.line(r.textSpan(company, o.Accent), fmt.Sprintf("font-size:%dpx;line-height:%dpx;font-weight:bold;color:%s;white-space:nowrap;", o.TextSize, o.TextSize+6, o.Accent)))
+		b.WriteString(r.line(r.textSpan(company, o.Accent), fmt.Sprintf("%sfont-weight:bold;color:%s;white-space:nowrap;", r.sizeLine(o.TextSize, o.TextSize+6), o.Accent)))
 	}
 	return b.String()
 }
@@ -748,7 +748,9 @@ func (r renderer) icon(name string, size int, slot int) string {
 		return ""
 	}
 	src := r.a.IconBase + IconPath(r.o.IconStyle, name, r.o.Accent)
-	src += fmt.Sprintf("&slot=%d", slot)
+	if r.mobile() {
+		src += fmt.Sprintf("&slot=%d", slot)
+	}
 	return fmt.Sprintf(`<img src="%s" alt="" width="%d" height="%d" border="0" style="display:inline-block;border:0;outline:none;width:%dpx;height:%dpx;vertical-align:middle;line-height:%dpx;">`, esc(src), size, size, size, size, size)
 }
 
@@ -766,11 +768,11 @@ func (r renderer) contactCell(c contact) string {
 	if c.label != "" && (o.IconStyle == "none" || r.on("labels")) {
 		label = fmt.Sprintf(`<span class="wc-sig-t" style="color:%s;-webkit-text-fill-color:%s;">%s</span>&nbsp;&nbsp;`, r.muted, r.muted, esc(c.label))
 	}
-	lhStyle := r.lineHeightStyle(ts)
-	if !r.mobile() {
-		lhStyle = fmt.Sprintf("line-height:%dpx;", lh)
+	if r.mobile() {
+		fmt.Fprintf(&b, `<td valign="middle" style="font-size:%dpx;%scolor:%s;-webkit-text-fill-color:%s;%s">%s%s</td>`, ts, r.lineHeightStyle(ts), r.text, r.text, nowrapContact, label, c.html)
+	} else {
+		fmt.Fprintf(&b, `<td valign="middle" style="font-size:%dpx;line-height:%dpx;color:%s;%s">%s%s</td>`, ts, lh, r.text, nowrapContact, label, c.html)
 	}
-	fmt.Fprintf(&b, `<td valign="middle" style="font-size:%dpx;%scolor:%s;-webkit-text-fill-color:%s;%s">%s%s</td>`, ts, lhStyle, r.text, r.text, nowrapContact, label, c.html)
 	b.WriteString(`</tr></table>`)
 	return b.String()
 }
@@ -812,7 +814,7 @@ func (r renderer) contactInline(per int) string {
 		for j := i; j < min(i+per, len(cs)); j++ {
 			sep := ""
 			if j > i {
-				sep = fmt.Sprintf(`<td style="padding:0 10px;font-size:%dpx;line-height:%dpx;color:%s;-webkit-text-fill-color:%s;">|</td>`, r.o.TextSize, r.o.TextSize+6, r.o.DividerColor, r.o.DividerColor)
+				sep = fmt.Sprintf(`<td style="padding:0 10px;%scolor:%s;-webkit-text-fill-color:%s;">|</td>`, r.sizeLine(r.o.TextSize, r.o.TextSize+6), r.o.DividerColor, r.o.DividerColor)
 			}
 			fmt.Fprintf(&b, `%s<td valign="middle" style="padding:0 0 4px 0;">%s</td>`, sep, r.contactCell(cs[j]))
 		}
@@ -858,8 +860,8 @@ func (r renderer) buttonColors(primary bool) (bg, fg, border string) {
 
 func (r renderer) buttonLabelInner(label, fg string) string {
 	return fmt.Sprintf(
-		`<span class="wc-sig-a" style="color:%s;-webkit-text-fill-color:%s;text-decoration:none;font-size:%dpx;line-height:16px;font-weight:bold;font-family:%s;%s">%s</span>`,
-		fg, fg, r.o.TextSize-1, r.font, nowrapContact, esc(label),
+		`<span class="wc-sig-a" style="color:%s;-webkit-text-fill-color:%s;text-decoration:none;%sfont-weight:bold;font-family:%s;%s">%s</span>`,
+		fg, fg, r.sizeLine(r.o.TextSize-1, 16), r.font, nowrapContact, esc(label),
 	)
 }
 
@@ -887,6 +889,9 @@ func (r renderer) bookingButton(label, href string, primary bool) string {
 		return ""
 	}
 	label, showIcon := prepareBookingLabel(label)
+	if r.mobile() && r.a.IconBase != "" {
+		showIcon = true
+	}
 	if label == "" {
 		return ""
 	}
@@ -896,8 +901,8 @@ func (r renderer) bookingButton(label, href string, primary bool) string {
 		bgAttr, bgCSS = fmt.Sprintf(` bgcolor="%s"`, bg), "background-color:"+bg+";"
 	}
 	labelCell := fmt.Sprintf(
-		`<td valign="middle" style="%sfont-size:%dpx;line-height:16px;font-weight:bold;font-family:%s;mso-line-height-rule:exactly;">%s</td>`,
-		nowrapContact, r.o.TextSize-1, r.font, r.buttonLabelInner(label, fg),
+		`<td valign="middle" style="%s%sfont-weight:bold;font-family:%s;mso-line-height-rule:exactly;">%s</td>`,
+		nowrapContact, r.sizeLine(r.o.TextSize-1, 16), r.font, r.buttonLabelInner(label, fg),
 	)
 	var inner string
 	if showIcon {
@@ -919,8 +924,8 @@ func (r renderer) bookingButton(label, href string, primary bool) string {
 		inner = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr>` + labelCell + `</tr></table>`
 	}
 	return fmt.Sprintf(
-		`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center"%s style="%sborder:1px solid %s;border-radius:4px;padding:6px 12px;mso-padding-alt:6px 12px;min-width:148px;%s"><a href="%s" target="_blank" x-apple-data-detectors="false" style="color:%s;text-decoration:none;font-weight:bold;font-family:%s;display:block;">%s</a></td></tr></table>`,
-		bgAttr, bgCSS, border, nowrapContact, esc(h), fg, r.font, inner,
+		`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center"%s style="%sborder:1px solid %s;border-radius:4px;padding:6px 12px;mso-padding-alt:6px 12px;%s%s"><a href="%s" target="_blank" x-apple-data-detectors="false" style="color:%s;text-decoration:none;font-weight:bold;font-family:%s;display:block;">%s</a></td></tr></table>`,
+		bgAttr, bgCSS, border, r.bookingMinWidth(), nowrapContact, esc(h), fg, r.font, inner,
 	)
 }
 
@@ -1373,7 +1378,11 @@ func Render(d carddata.Data, a Assets, o Options) string {
 	var main strings.Builder
 	hasLeft, hasRight := len(left) > 0, len(right) > 0
 	leftW, midW, rightW := r.mainColWidths(hasLeft, hasRight)
-	main.WriteString(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;` + strings.TrimSuffix(tableWidthCSS, ";") + `;"><tr>`)
+	if r.mobile() {
+		main.WriteString(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;` + strings.TrimSuffix(tableWidthCSS, ";") + `;"><tr>`)
+	} else {
+		main.WriteString(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="` + fmt.Sprint(emailTableWidth-24) + `" style="border-collapse:collapse;width:` + fmt.Sprint(emailTableWidth-24) + `px;"><tr>`)
+	}
 	ruleOnContent := o.Layout == "corporate" || o.Layout == "executive" || o.Layout == "compact"
 	if s := stackImgs(pad, left...); s != "" {
 		border := ""
@@ -1422,7 +1431,11 @@ func Render(d carddata.Data, a Assets, o Options) string {
 		innerRows = finishCardRows(innerRows, cardBG, r.text, radius)
 		innerHTML = strings.Join(innerRows, "")
 	}
-	fmt.Fprintf(&b, `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%%" style="border-collapse:collapse;width:100%%;">%s</table>`, innerHTML)
+	if r.mobile() {
+		fmt.Fprintf(&b, `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%%" style="border-collapse:collapse;width:100%%;">%s</table>`, innerHTML)
+	} else {
+		fmt.Fprintf(&b, `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">%s</table>`, innerHTML)
+	}
 	b.WriteString(`</td></tr></table>`)
 	frag := b.String()
 	if msoWrap {
