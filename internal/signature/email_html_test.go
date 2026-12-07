@@ -151,21 +151,26 @@ func TestPreamblePostambleInsideCardBackground(t *testing.T) {
 	if idxPre < 0 || idxCard < 0 || idxPost < 0 || idxPre < idxCard || idxPost < idxCard {
 		t.Fatalf("preamble and postamble must live inside the signature card table (pre=%d card=%d post=%d)", idxPre, idxCard, idxPost)
 	}
-	chunk := out[max(0, idxPost-280):min(len(out), idxPost+120)]
-	if !strings.Contains(chunk, `bgcolor="#f3f4f6"`) || !strings.Contains(chunk, `-webkit-text-fill-color:`) {
+	chunk := out[max(0, idxPost-400):min(len(out), idxPost+120)]
+	if !strings.Contains(chunk, `bgcolor="#f3f4f6"`) || !strings.Contains(chunk, "background-color:#f3f4f6") || !strings.Contains(chunk, `-webkit-text-fill-color:`) {
 		t.Fatal("legal text on coloured card must set bgcolor and explicit text fill colour on the row td")
 	}
 }
 
 func TestBookingButtonIconAndLabelCells(t *testing.T) {
-	out := Render(sample(), assets, Options{Layout: "corporate", Show: all(), PhotoPos: "left", LogoPos: "left", ButtonPosition: "media", Background: "#f3f4f6", BookingURL: "https://cal.example/ada", BookingLabel: "Prendre RDV"})
+	show := all()
+	show["card"] = false
+	out := Render(sample(), assets, Options{Layout: "corporate", Show: show, PhotoPos: "left", LogoPos: "left", ButtonPosition: "media", Background: "#f3f4f6", BookingURL: "https://cal.example/ada", BookingLabel: "Prendre RDV"})
 	idx := strings.Index(out, "Prendre RDV")
 	if idx < 0 {
 		t.Fatal("missing booking button")
 	}
 	chunk := out[max(0, idx-900):min(len(out), idx+200)]
-	if !strings.Contains(chunk, "/sig-icons/") || !strings.Contains(chunk, "calendar") {
-		t.Fatal("booking button must include a calendar icon")
+	if !strings.Contains(chunk, "/sig-icons/filled-calendar-ffffff.png") {
+		t.Fatal("booking button must use a white filled calendar icon on primary buttons")
+	}
+	if strings.Contains(chunk, "📅") {
+		t.Fatal("booking button must not duplicate a calendar emoji with the png icon")
 	}
 	if strings.Count(chunk, "white-space:nowrap") < 2 {
 		t.Fatal("booking label cell must stay nowrap")
