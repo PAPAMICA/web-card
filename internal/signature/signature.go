@@ -709,7 +709,7 @@ func (r renderer) alignAttr() string {
 
 type contact struct {
 	icon, label, html string
-	iconSlot        int
+	iconSlot          int
 }
 
 func (r renderer) contacts() []contact {
