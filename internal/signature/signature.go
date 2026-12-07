@@ -953,9 +953,9 @@ func (r renderer) actionButtonsStack() string {
 		if i == len(cells)-1 {
 			bottom = 0
 		}
-		rows = append(rows, fmt.Sprintf(`<tr><td align="left" style="padding:0 0 %dpx 0;">%s</td></tr>`, bottom, c))
+		rows = append(rows, fmt.Sprintf(`<tr><td align="center" style="padding:0 0 %dpx 0;text-align:center;">%s</td></tr>`, bottom, c))
 	}
-	return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">` + strings.Join(rows, "") + `</table>`
+	return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="border-collapse:collapse;margin:0 auto;">` + strings.Join(rows, "") + `</table>`
 }
 
 func (r renderer) actionLinksRow() string {
@@ -1168,13 +1168,17 @@ func stackImgs(gap int, imgs ...string) string {
 			if len(cells) > 0 {
 				cells = append(cells, fmt.Sprintf(`<tr><td height="%d" style="height:%dpx;font-size:0;line-height:0;">&nbsp;</td></tr>`, gap, gap))
 			}
-			cells = append(cells, `<tr><td>`+i+`</td></tr>`)
+			if strings.HasPrefix(i, "<img ") {
+				// Centre the image in its column (Outlook uses the cell align, browsers the auto margins).
+				i = strings.Replace(i, "display:block;", "display:block;margin:0 auto;", 1)
+			}
+			cells = append(cells, `<tr><td align="center" style="text-align:center;">`+i+`</td></tr>`)
 		}
 	}
 	if len(cells) == 0 {
 		return ""
 	}
-	return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">` + strings.Join(cells, "") + `</table>`
+	return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;width:100%;">` + strings.Join(cells, "") + `</table>`
 }
 
 func rowImgs(align string, imgs ...string) string {
@@ -1326,7 +1330,7 @@ func Render(d carddata.Data, a Assets, o Options) string {
 		if ruleOnContent {
 			border = r.borderCSS("right")
 		}
-		fmt.Fprintf(&main, `<td valign="top" width="%d" style="width:%dpx;padding:0 %dpx 0 0;%s">%s</td>`, leftW, leftW, pad+2, border, s)
+		fmt.Fprintf(&main, `<td align="center" valign="middle" width="%d" style="width:%dpx;padding:0 %dpx 0 0;text-align:center;%s">%s</td>`, leftW, leftW, pad+2, border, s)
 		fmt.Fprintf(&main, `<td valign="top" width="%d" style="width:%dpx;padding:0 0 0 %dpx;%s">%s</td>`, midW, midW, map[bool]int{true: pad + 2, false: 0}[border != ""], r.alignCSS(), r.content())
 	} else {
 		w := midW
@@ -1340,7 +1344,7 @@ func Render(d carddata.Data, a Assets, o Options) string {
 		if ruleOnContent && len(left) == 0 {
 			border = r.borderCSS("left")
 		}
-		fmt.Fprintf(&main, `<td valign="top" width="%d" style="width:%dpx;padding:0 0 0 %dpx;%s"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr><td style="padding:0 0 0 %dpx;">%s</td></tr></table></td>`,
+		fmt.Fprintf(&main, `<td align="center" valign="middle" width="%d" style="width:%dpx;padding:0 0 0 %dpx;text-align:center;%s"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%%" style="border-collapse:collapse;width:100%%;"><tr><td align="center" style="padding:0 0 0 %dpx;text-align:center;">%s</td></tr></table></td>`,
 			rightW, rightW, pad+2, border, map[bool]int{true: pad + 2, false: 0}[border != ""], s)
 	}
 	main.WriteString(`</tr></table>`)
@@ -1374,7 +1378,7 @@ func Render(d carddata.Data, a Assets, o Options) string {
 	if msoWrap {
 		frag += `<!--[if mso]></td></tr></table><![endif]-->`
 	}
-	return frag
+	return hardenForIOS(frag)
 }
 
 func plainTextToHTML(s string) string {
