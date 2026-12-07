@@ -37,6 +37,7 @@ func (s *Server) mountAPI(api chi.Router) {
 		a.Get("/cards/{cardID}/share", s.handleCardShare)
 		a.Get("/cards/{cardID}/analytics", s.handleCardAnalytics)
 		a.Get("/cards/{cardID}/signature", s.handleCardSignature)
+		a.Put("/cards/{cardID}/signature-options", s.handleSetSignatureOptions)
 		a.Get("/cards/{cardID}/virtual-background.png", s.handleVirtualBackground)
 		a.Get("/cards/{cardID}/palette", s.handleCardPalette)
 		a.Put("/cards/{cardID}/qr-style", s.handleSetQRStyle)

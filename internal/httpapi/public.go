@@ -525,6 +525,18 @@ func (s *Server) handlePublicSigRaster(w http.ResponseWriter, r *http.Request, c
 		} else {
 			s.handleNotFound(w, r)
 		}
+	case "sig-photo.png":
+		if c.SigPhotoPath != nil && *c.SigPhotoPath != "" {
+			s.serveCardFile(w, r, c, filepath.Base(*c.SigPhotoPath))
+		} else {
+			s.handleNotFound(w, r)
+		}
+	case "sig-logo.png":
+		if c.SigLogoPath != nil && *c.SigLogoPath != "" {
+			s.serveCardFile(w, r, c, filepath.Base(*c.SigLogoPath))
+		} else {
+			s.handleNotFound(w, r)
+		}
 	default:
 		s.handleNotFound(w, r)
 	}

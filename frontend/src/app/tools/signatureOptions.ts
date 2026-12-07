@@ -40,6 +40,9 @@ export type SigSocial = { name: string; url: string; on: boolean }
 export const MAX_PHONES = 6
 export const MAX_ENTRIES = 4
 
+export const SIG_BLOCKS = ['identity', 'contacts', 'socials', 'actions', 'cta'] as const
+export type SigBlock = (typeof SIG_BLOCKS)[number]
+
 export type SigOptions = {
   layout: SigLayout
   photo_pos: PhotoPos
@@ -51,6 +54,7 @@ export type SigOptions = {
   font: (typeof SIG_FONTS)[number]
   name_size: number
   text_size: number
+  icon_size: number
   accent: string
   text: string
   divider_color: string
@@ -73,6 +77,19 @@ export type SigOptions = {
   booking_url: string
   disclaimer: string
   background: string
+  border_radius: number
+  padding: number
+  border_width: number
+  border_color: string
+  preamble: string
+  postamble: string
+  display_name: string
+  job_text: string
+  company_text: string
+  department_text: string
+  photo_source: 'card' | 'signature'
+  logo_source: 'org' | 'card' | 'signature'
+  block_order: SigBlock[]
   swap_photo_logo: boolean
 }
 
@@ -91,6 +108,7 @@ export function sigDefaults(card: Card): SigOptions {
     font: 'arial',
     name_size: 18,
     text_size: 13,
+    icon_size: 14,
     accent: card.accent_color || card.color1,
     text: '#1f2937',
     divider_color: '#d6dae1',
@@ -112,6 +130,19 @@ export function sigDefaults(card: Card): SigOptions {
     booking_url: '',
     disclaimer: '',
     background: '',
+    border_radius: 0,
+    padding: 0,
+    border_width: 0,
+    border_color: '#d6dae1',
+    preamble: '',
+    postamble: '',
+    display_name: '',
+    job_text: '',
+    company_text: '',
+    department_text: '',
+    photo_source: 'card',
+    logo_source: 'org',
+    block_order: [...SIG_BLOCKS],
     swap_photo_logo: false,
   }
 }
@@ -168,6 +199,17 @@ export function migrateSig(card: Card, raw: Record<string, unknown>): SigOptions
   if (typeof v.color === 'string' && typeof v.accent !== 'string') out.accent = v.color
   if (typeof v.social_style === 'string' && typeof v.icon_style !== 'string') out.icon_style = v.social_style === 'text' ? 'none' : v.social_style === 'outline' ? 'outline' : 'filled'
   if (out.divider === ('double' as string)) out.divider = 'solid'
+  if (!Array.isArray(out.block_order) || out.block_order.length === 0) out.block_order = [...SIG_BLOCKS]
+  if (typeof v.icon_size === 'number') out.icon_size = v.icon_size as number
+  for (const k of ['preamble', 'postamble', 'display_name', 'job_text', 'company_text', 'department_text'] as const) {
+    if (typeof v[k] === 'string') out[k] = v[k] as string
+  }
+  for (const k of ['border_radius', 'padding', 'border_width'] as const) {
+    if (typeof v[k] === 'number') out[k] = v[k] as number
+  }
+  if (typeof v.border_color === 'string') out.border_color = v.border_color
+  if (v.photo_source === 'signature' || v.photo_source === 'card') out.photo_source = v.photo_source
+  if (v.logo_source === 'signature' || v.logo_source === 'card' || v.logo_source === 'org') out.logo_source = v.logo_source
   if (show.photo === false) out.photo_pos = 'none'
   if (show.logo === false) out.logo_pos = 'none'
   if (typeof show.email === 'boolean' && typeof show.emails !== 'boolean') out.show.emails = show.email
@@ -181,6 +223,10 @@ export function migrateSig(card: Card, raw: Record<string, unknown>): SigOptions
 }
 
 export function loadSig(card: Card): SigOptions {
+  const fromServer = card.signature_options
+  if (fromServer && Object.keys(fromServer).length > 0) {
+    return migrateSig(card, fromServer as Record<string, unknown>)
+  }
   try {
     const raw = localStorage.getItem('wc_sig_' + card.id)
     if (raw) return migrateSig(card, JSON.parse(raw) as Record<string, unknown>)

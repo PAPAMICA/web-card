@@ -150,6 +150,24 @@ type Options struct {
 
 	// SwapPhotoLogo exchanges photo and logo positions (one click in the editor).
 	SwapPhotoLogo bool `json:"swap_photo_logo"`
+
+	Preamble       string `json:"preamble"`
+	Postamble      string `json:"postamble"`
+	DisplayName    string `json:"display_name"`
+	JobText        string `json:"job_text"`
+	CompanyText    string `json:"company_text"`
+	DepartmentText string `json:"department_text"`
+
+	BorderRadius int    `json:"border_radius"`
+	Padding      int    `json:"padding"`
+	BorderWidth  int    `json:"border_width"`
+	BorderColor  string `json:"border_color"`
+
+	BlockOrder []string `json:"block_order"`
+
+	// PhotoSource / LogoSource: card (default), signature (dedicated upload), org (logo only, default when brand applies).
+	PhotoSource string `json:"photo_source"`
+	LogoSource  string `json:"logo_source"`
 }
 
 // Image is an absolute image URL with its natural size (0 when unknown).
@@ -161,8 +179,10 @@ type Image struct {
 type Assets struct {
 	CardURL  string
 	Photo    Image
+	SigPhoto Image
 	Logo     Image
 	LogoDark Image
+	SigLogo  Image
 	Banner   Image
 	QRURL    string
 	VCardURL string
@@ -346,6 +366,33 @@ func (o *Options) normalize(d carddata.Data) {
 		}
 		o.Disclaimer = &v
 	}
+	o.Preamble = cut(o.Preamble, 800)
+	o.Postamble = cut(o.Postamble, 800)
+	o.DisplayName = cut(o.DisplayName, 120)
+	o.JobText = cut(o.JobText, 120)
+	o.CompanyText = cut(o.CompanyText, 120)
+	o.DepartmentText = cut(o.DepartmentText, 120)
+	o.PhotoSource = oneOf(o.PhotoSource, []string{"", "card", "signature"}, "")
+	o.LogoSource = oneOf(o.LogoSource, []string{"", "card", "signature", "org"}, "")
+	if !carddata.ValidHexColor(o.BorderColor) {
+		o.BorderColor = ""
+	} else {
+		o.BorderColor = strings.ToLower(o.BorderColor)
+	}
+	o.BorderRadius = clamp(o.BorderRadius, 0, 24, 0)
+	o.Padding = clamp(o.Padding, 0, 32, 0)
+	o.BorderWidth = clamp(o.BorderWidth, 0, 6, 0)
+	if len(o.BlockOrder) > 0 {
+		seen := map[string]bool{}
+		order := o.BlockOrder[:0:0]
+		for _, b := range o.BlockOrder {
+			if blockOrderAllowed[b] && !seen[b] {
+				seen[b] = true
+				order = append(order, b)
+			}
+		}
+		o.BlockOrder = order
+	}
 }
 
 func cleanEntries(in []Entry, n int, ok func(string) bool) []Entry {
@@ -485,6 +532,9 @@ func (r renderer) img(src Image, w int, radius int, alt string) string {
 }
 
 func (r renderer) name() string {
+	if n := strings.TrimSpace(r.o.DisplayName); n != "" {
+		return n
+	}
 	n := strings.Join(nonEmpty(carddata.Str(r.d, "prefix"), carddata.Str(r.d, "firstname"), carddata.Str(r.d, "lastname")), " ")
 	if n == "" {
 		n = carddata.Str(r.d, "company")
@@ -492,13 +542,24 @@ func (r renderer) name() string {
 	return n
 }
 
+func (r renderer) photoImage() Image {
+	if r.o.PhotoSource == "signature" && r.a.SigPhoto.URL != "" {
+		return r.a.SigPhoto
+	}
+	return r.a.Photo
+}
+
 func (r renderer) photo() string {
 	if r.o.PhotoPos == "none" {
 		return ""
 	}
+	im := r.photoImage()
+	if im.URL == "" {
+		return ""
+	}
 	s := r.o.PhotoSize
 	rad := map[string]int{"round": s / 2, "rounded": s / 6, "square": 0}[r.o.PhotoShape]
-	return r.img(Image{URL: r.a.Photo.URL}, s, rad, r.name())
+	return r.img(im, s, rad, r.name())
 }
 
 // logo picks the variant for the signature background and never adds a plate
@@ -508,26 +569,30 @@ func (r renderer) logo() string {
 		return ""
 	}
 	var im Image
-	switch r.o.LogoTone {
-	case "light":
-		im = r.a.Logo
-	case "dark":
-		im = r.a.LogoDark
-	default:
-		bg := r.o.Background
-		if bg == "" {
-			bg = "#ffffff"
-		}
-		if logos.Pick(r.a.Logo.URL, r.a.LogoDark.URL, bg) == r.a.LogoDark.URL && r.a.LogoDark.URL != "" {
-			im = r.a.LogoDark
-		} else {
+	if r.o.LogoSource == "signature" && r.a.SigLogo.URL != "" {
+		im = r.a.SigLogo
+	} else {
+		switch r.o.LogoTone {
+		case "light":
 			im = r.a.Logo
-		}
-	}
-	if im.URL == "" {
-		im = r.a.Logo
-		if im.URL == "" {
+		case "dark":
 			im = r.a.LogoDark
+		default:
+			bg := r.o.Background
+			if bg == "" {
+				bg = "#ffffff"
+			}
+			if logos.Pick(r.a.Logo.URL, r.a.LogoDark.URL, bg) == r.a.LogoDark.URL && r.a.LogoDark.URL != "" {
+				im = r.a.LogoDark
+			} else {
+				im = r.a.Logo
+			}
+		}
+		if im.URL == "" {
+			im = r.a.Logo
+			if im.URL == "" {
+				im = r.a.LogoDark
+			}
 		}
 	}
 	w := r.o.LogoWidth
@@ -540,10 +605,18 @@ func (r renderer) logo() string {
 func (r renderer) job() string {
 	var parts []string
 	if r.on("job") {
-		parts = append(parts, carddata.Str(r.d, "job"))
+		if j := strings.TrimSpace(r.o.JobText); j != "" {
+			parts = append(parts, j)
+		} else {
+			parts = append(parts, carddata.Str(r.d, "job"))
+		}
 	}
 	if r.on("department") {
-		parts = append(parts, carddata.Str(r.d, "department"))
+		if d := strings.TrimSpace(r.o.DepartmentText); d != "" {
+			parts = append(parts, d)
+		} else {
+			parts = append(parts, carddata.Str(r.d, "department"))
+		}
 	}
 	return strings.Join(nonEmpty(parts...), ", ")
 }
@@ -552,7 +625,11 @@ func (r renderer) company() string {
 	if !r.on("company") {
 		return ""
 	}
-	if c := carddata.Str(r.d, "company"); c != r.name() {
+	c := strings.TrimSpace(r.o.CompanyText)
+	if c == "" {
+		c = carddata.Str(r.d, "company")
+	}
+	if c != r.name() {
 		return c
 	}
 	return ""
@@ -911,6 +988,26 @@ func (r renderer) block(parts ...part) string {
 	return r.table(strings.Join(out, ""))
 }
 
+func (r renderer) defaultBlockOrder() []string {
+	if len(r.o.BlockOrder) > 0 {
+		return r.o.BlockOrder
+	}
+	return []string{"identity", "contacts", "socials", "actions"}
+}
+
+func (r renderer) blockByOrder(m map[string]part) string {
+	var seq []part
+	for _, k := range r.defaultBlockOrder() {
+		if p, ok := m[k]; ok && p.html != "" {
+			seq = append(seq, p)
+		}
+	}
+	if len(seq) == 0 {
+		return ""
+	}
+	return r.block(seq...)
+}
+
 // content is the text column of each layout.
 func (r renderer) content() string {
 	switch r.o.Layout {
@@ -923,9 +1020,10 @@ func (r renderer) content() string {
 		return fmt.Sprintf(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr><td valign="top" style="padding:0 %dpx 0 0;">%s</td><td valign="top" style="padding:0 0 0 %dpx;%s">%s</td></tr></table>`,
 			r.gap*3, left, r.gap*3, r.borderCSS("left"), right)
 	case "modern":
-		return r.block(rows(r.identity()), r.ruleP(0), cell(r.contactRows(1)), cell(r.socials()), cell(r.actions()))
+		m := map[string]part{"contacts": cell(r.contactRows(1)), "socials": cell(r.socials()), "actions": cell(r.actions())}
+		return r.block(append([]part{rows(r.identity()), r.ruleP(0)}, r.partsByOrder(m, true)...)...)
 	case "executive":
-		return r.block(rows(r.identity()), cell(r.contactRows(1)), cell(r.socials()), cell(r.actions()))
+		return r.blockByOrder(map[string]part{"identity": rows(r.identity()), "contacts": cell(r.contactRows(1)), "socials": cell(r.socials()), "actions": cell(r.actions())})
 	case "compact":
 		meta := strings.Join(nonEmpty(r.job(), r.company()), ", ")
 		head := fmt.Sprintf(`<span class="wc-sig-t" style="font-size:%dpx;font-weight:bold;color:%s;-webkit-text-fill-color:%s;">%s</span>`, r.o.NameSize-2, r.text, r.text, esc(r.name()))
@@ -937,7 +1035,20 @@ func (r renderer) content() string {
 	case "centered":
 		return r.block(rows(r.identity()), r.ruleP(48), cell(r.contactInline(2)), cell(r.socials()), cell(r.actions()))
 	}
-	return r.block(rows(r.identity()), cell(r.contactRows(1)), cell(r.socials()), cell(r.actions()))
+	return r.blockByOrder(map[string]part{"identity": rows(r.identity()), "contacts": cell(r.contactRows(1)), "socials": cell(r.socials()), "actions": cell(r.actions())})
+}
+
+func (r renderer) partsByOrder(m map[string]part, skipIdentity bool) []part {
+	var seq []part
+	for _, k := range r.defaultBlockOrder() {
+		if skipIdentity && k == "identity" {
+			continue
+		}
+		if p, ok := m[k]; ok && p.html != "" {
+			seq = append(seq, p)
+		}
+	}
+	return seq
 }
 
 func stackImgs(gap int, imgs ...string) string {
@@ -996,6 +1107,9 @@ func Render(d carddata.Data, a Assets, o Options) string {
 		r.muted = mix(r.text, "#ffffff", 0.38)
 	}
 	pad := r.gap * 2
+	if o.Padding > 0 {
+		pad = o.Padding
+	}
 
 	photo, logo := r.photo(), r.logo()
 	var left, right, top, bottom []string
@@ -1036,15 +1150,29 @@ func Render(d carddata.Data, a Assets, o Options) string {
 	}
 
 	cardBG := o.Background
+	hadCustomBG := cardBG != ""
 	if cardBG == "" {
 		cardBG = emailDefaultCardBG
 	}
+	radius := 0
+	if hadCustomBG {
+		radius = 8
+	}
+	if o.BorderRadius > 0 {
+		radius = o.BorderRadius
+	}
 	var b strings.Builder
 	b.WriteString(emailStyleBlock(cardBG, r.text))
+	if radius > 0 {
+		b.WriteString(fmt.Sprintf(`<!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="%d"><tr><td style="background:%s;"><![endif]-->`, emailTableWidth, cardBG))
+	}
 	bgAttr := fmt.Sprintf(` bgcolor="%s"`, cardBG)
 	bgCSS := "background-color:" + cardBG + ";"
-	if o.Background != "" {
-		bgCSS += "border-collapse:separate;border-radius:8px;"
+	if radius > 0 {
+		bgCSS += fmt.Sprintf("border-collapse:separate;border-radius:%dpx;", radius)
+	}
+	if o.BorderWidth > 0 && o.BorderColor != "" {
+		bgCSS += fmt.Sprintf("border:%dpx solid %s;", o.BorderWidth, o.BorderColor)
 	}
 	fmt.Fprintf(&b, `<table role="presentation" class="wc-sig-bg" cellpadding="0" cellspacing="0" border="0" width="%d"%s style="border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;width:%dpx;font-family:%s;font-size:%dpx;line-height:%dpx;color:%s;%s">`,
 		emailTableWidth, bgAttr, emailTableWidth, r.font, o.TextSize, o.TextSize+6, r.text, bgCSS)
@@ -1101,7 +1229,35 @@ func Render(d carddata.Data, a Assets, o Options) string {
 	}
 	fmt.Fprintf(&b, `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">%s</table>`, strings.Join(rows, ""))
 	b.WriteString(`</td></tr></table>`)
-	return b.String()
+	frag := b.String()
+	if radius > 0 {
+		frag += `<!--[if mso]></td></tr></table><![endif]-->`
+	}
+	legalMuted := mix(r.muted, map[bool]string{true: o.Background, false: "#ffffff"}[bgDark], 0.15)
+	pre := freeTextBlock(o.Preamble, r.text, r.align, o.TextSize, false)
+	post := freeTextBlock(o.Postamble, legalMuted, r.align, 10, true)
+	return pre + frag + post
+}
+
+func freeTextBlock(text, color, align string, size int, top bool) string {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return ""
+	}
+	if size <= 0 {
+		size = 13
+	}
+	pad := "padding:0 0 12px 0;"
+	if top {
+		pad = "padding:12px 0 0 0;font-size:10px;line-height:14px;"
+	}
+	al := ""
+	if align == "center" {
+		al = "text-align:center;"
+	}
+	body := strings.ReplaceAll(esc(text), "\n", "<br>")
+	return fmt.Sprintf(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="%d" style="border-collapse:collapse;width:%dpx;"><tr><td style="%sfont-size:%dpx;line-height:%dpx;color:%s;-webkit-text-fill-color:%s;%s"><span class="wc-sig-t" style="color:%s;-webkit-text-fill-color:%s;">%s</span></td></tr></table>`,
+		emailTableWidth, emailTableWidth, pad, size, size+6, color, color, al, color, color, body)
 }
 
 // Document wraps the fragment in a standalone HTML page (preview and .html

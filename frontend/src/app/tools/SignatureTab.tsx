@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconCheck, IconChevronDown, IconChevronUp, IconCode, IconCopy, IconDownload, IconPlus, IconTrash } from '../../components/icons'
 import { AButton, Button, ColorField, Field, Input, Panel, Segmented, Select, Tabs, Textarea, Toggle, cx, useErrorMessage, useToast } from '../../components/ui'
 import { api, qs } from '../../lib/api'
+import { str } from '../../lib/card'
 import { copyText, useDebounced } from '../../lib/hooks'
 import type { Card } from '../../lib/types'
 import {
@@ -35,7 +36,7 @@ import {
 } from './signatureOptions'
 import './signature.css'
 
-type Client = 'gmail' | 'outlook' | 'apple_mac' | 'apple_ios'
+type ExportClient = 'gmail' | 'outlook_web' | 'outlook_desktop' | 'apple_mac' | 'apple_ios' | 'thunderbird' | 'html'
 
 function Range({ label, value, min, max, onChange }: { label: ReactNode; value: number; min: number; max: number; onChange: (v: number) => void }) {
   return (
@@ -301,20 +302,62 @@ function SocialList({ list, onChange }: { list: SigSocial[]; onChange: (l: SigSo
   )
 }
 
-export function SignatureTab({ card }: { card: Card }) {
+function SigImageUpload({
+  label,
+  preview,
+  onUpload,
+  onRemove,
+  disabled,
+}: {
+  label: ReactNode
+  preview?: string
+  onUpload: (f: File) => void
+  onRemove?: () => void
+  disabled?: boolean
+}) {
+  const { t } = useTranslation()
+  const ref = useRef<HTMLInputElement>(null)
+  return (
+    <Field label={label}>
+      <div className="sig-upload">
+        {preview ? <img src={preview} alt="" className="sig-upload-thumb" /> : <div className="sig-upload-placeholder" />}
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" size="sm" disabled={disabled} onClick={() => ref.current?.click()}>
+            {t('signature.uploadImage')}
+          </Button>
+          {preview && onRemove && (
+            <Button variant="ghost" size="sm" onClick={onRemove}>
+              {t('signature.removeImage')}
+            </Button>
+          )}
+        </div>
+        <input ref={ref} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e: ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; if (f) onUpload(f); e.target.value = '' }} />
+      </div>
+    </Field>
+  )
+}
+
+export function SignatureTab({ card, onCard }: { card: Card; onCard?: (c: Card) => void }) {
   const { t } = useTranslation()
   const toast = useToast()
   const errMsg = useErrorMessage()
   const [o, setO] = useState<SigOptions>(() => loadSig(card))
+  const [baseline, setBaseline] = useState(() => JSON.stringify(loadSig(card)))
   const [dark, setDark] = useState(false)
+  const [mobile, setMobile] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [copied, setCopied] = useState<'' | 'rich' | 'html'>('')
-  const [client, setClient] = useState<Client>('gmail')
+  const [client, setClient] = useState<ExportClient>('gmail')
   const up = (p: Partial<SigOptions>) => setO((x) => ({ ...x, ...p }))
   const toggle = (f: SigToggle, v: boolean) => setO((x) => ({ ...x, show: { ...x.show, [f]: v } }))
 
   useEffect(() => {
-    localStorage.setItem('wc_sig_' + card.id, JSON.stringify(o))
-  }, [o, card.id])
+    const next = loadSig(card)
+    setO(next)
+    setBaseline(JSON.stringify(next))
+  }, [card.id, card.updated_at, card.signature_options])
+
+  const dirty = JSON.stringify(o) !== baseline
 
   const phones = o.phones ?? cardPhones(card)
   const emails = o.emails ?? cardEmails(card)
@@ -324,7 +367,8 @@ export function SignatureTab({ card }: { card: Card }) {
   const photoPositions: PhotoPos[] = centered ? ['top', 'none'] : o.layout === 'compact' ? ['left', 'right', 'none'] : ['left', 'right', 'top', 'none']
   const logoPositions: LogoPos[] = centered ? ['top', 'bottom', 'none'] : o.layout === 'compact' ? ['left', 'right', 'bottom', 'none'] : ['left', 'right', 'top', 'bottom', 'none']
 
-  const config = useMemo(() => sigConfig(o, card, { phone: (k) => t('signature.phoneKinds.' + k), card: t('signature.cardLabelDefault') }), [o, card, t])
+  const labels = useMemo(() => ({ phone: (k: PhoneKind) => t('signature.phoneKinds.' + k), card: t('signature.cardLabelDefault') }), [t])
+  const config = useMemo(() => sigConfig(o, card, labels), [o, card, labels])
   const cfg = useDebounced(encodeCfg(config), 300)
   const src = `/api/cards/${card.id}/signature${qs({ cfg })}`
   const publicSigUrl = useMemo(() => {
@@ -390,10 +434,67 @@ export function SignatureTab({ card }: { card: Card }) {
     }
   }
 
+  async function saveOptions() {
+    setSaving(true)
+    try {
+      const updated = await api.put<Card>(`/cards/${card.id}/signature-options`, sigConfig(o, card, labels))
+      onCard?.(updated)
+      const next = loadSig(updated)
+      setO(next)
+      setBaseline(JSON.stringify(next))
+      toast(t('signature.saved'))
+    } catch (e) {
+      toast(errMsg(e), 'danger')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function uploadSigImage(kind: 'sig_photo' | 'sig_logo', f: File) {
+    try {
+      onCard?.(await api.upload<Card>(`/cards/${card.id}/images/${kind}`, f))
+    } catch (e) {
+      toast(errMsg(e), 'danger')
+    }
+  }
+
+  async function removeSigImage(kind: 'sig_photo' | 'sig_logo') {
+    try {
+      onCard?.(await api.del<Card>(`/cards/${card.id}/images/${kind}`))
+      if (kind === 'sig_photo' && o.photo_source === 'signature') up({ photo_source: 'card' })
+      if (kind === 'sig_logo' && o.logo_source === 'signature') up({ logo_source: 'org' })
+    } catch (e) {
+      toast(errMsg(e), 'danger')
+    }
+  }
+
+  function moveBlock(i: number, delta: number) {
+    setO((x) => {
+      const order = x.block_order.slice()
+      const j = i + delta
+      if (j < 0 || j >= order.length) return x
+      ;[order[i], order[j]] = [order[j], order[i]]
+      return { ...x, block_order: order }
+    })
+  }
+
   return (
     <div className="grid gap-6 xl:grid-cols-[420px_minmax(0,1fr)]">
-      <Panel title={t('signature.options')}>
+      <Panel
+        title={t('signature.options')}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {dirty && <span className="text-xs text-muted">{t('signature.unsaved')}</span>}
+            <Button size="sm" onClick={saveOptions} disabled={saving || !dirty}>
+              {t('signature.save')}
+            </Button>
+          </div>
+        }
+      >
         <div className="grid gap-3">
+          <Group title={t('signature.preamble')} open>
+            <Textarea aria-label={t('signature.preamble')} hint={t('signature.preambleHint')} rows={2} maxLength={800} value={o.preamble} onChange={(e) => up({ preamble: e.target.value })} />
+          </Group>
           <Group title={t('signature.layout')} open>
             <div className="grid grid-cols-2 gap-2">
               {SIG_LAYOUTS.map((l) => (
@@ -409,6 +510,39 @@ export function SignatureTab({ card }: { card: Card }) {
             </Field>
           </Group>
           <Group title={t('signature.photoLogo')}>
+            <Field label={t('signature.sigPhoto')}>
+              <Segmented
+                value={o.photo_source}
+                onChange={(v) => up({ photo_source: v })}
+                items={[
+                  { id: 'card', label: t('signature.useCardPhoto') },
+                  ...(card.assets.sig_photo ? [{ id: 'signature' as const, label: t('signature.useSigPhoto') }] : []),
+                ]}
+              />
+            </Field>
+            <SigImageUpload
+              label={t('signature.sigPhoto')}
+              preview={card.assets.sig_photo}
+              onUpload={(f) => void uploadSigImage('sig_photo', f)}
+              onRemove={card.assets.sig_photo ? () => void removeSigImage('sig_photo') : undefined}
+            />
+            <Field label={t('signature.sigLogo')}>
+              <Segmented
+                value={o.logo_source}
+                onChange={(v) => up({ logo_source: v })}
+                items={[
+                  { id: 'org', label: t('signature.useOrgLogo') },
+                  ...((card.assets.logo || card.assets.logo_dark) ? [{ id: 'card' as const, label: t('signature.useCardLogo') }] : []),
+                  ...(card.assets.sig_logo ? [{ id: 'signature' as const, label: t('signature.useSigLogo') }] : []),
+                ]}
+              />
+            </Field>
+            <SigImageUpload
+              label={t('signature.sigLogo')}
+              preview={card.assets.sig_logo}
+              onUpload={(f) => void uploadSigImage('sig_logo', f)}
+              onRemove={card.assets.sig_logo ? () => void removeSigImage('sig_logo') : undefined}
+            />
             <Select label={t('signature.photoPos')} value={photoPositions.includes(o.photo_pos) ? o.photo_pos : photoPositions[0]} onChange={(e) => up({ photo_pos: e.target.value as PhotoPos })} options={photoPositions.map((p) => ({ value: p, label: t('signature.positions.' + p) }))} />
             {o.photo_pos !== 'none' && (
               <>
@@ -430,6 +564,23 @@ export function SignatureTab({ card }: { card: Card }) {
             {canSwapPhotoLogo(card, o) && (
               <Toggle label={t('signature.swapPhotoLogo')} hint={t('signature.swapPhotoLogoHint')} checked={o.swap_photo_logo} onChange={(v) => up({ swap_photo_logo: v })} />
             )}
+          </Group>
+          <Group title={t('signature.identityText')}>
+            <p className="text-xs text-muted">{t('signature.identityHint')}</p>
+            <Input label={t('signature.displayName')} value={o.display_name} maxLength={120} onChange={(e) => up({ display_name: e.target.value })} />
+            <Input label={t('signature.field.job')} placeholder={str(card.data.job)} value={o.job_text} maxLength={120} onChange={(e) => up({ job_text: e.target.value })} />
+            <Input label={t('signature.field.department')} placeholder={str(card.data.department)} value={o.department_text} maxLength={120} onChange={(e) => up({ department_text: e.target.value })} />
+            <Input label={t('signature.field.company')} placeholder={str(card.data.company)} value={o.company_text} maxLength={120} onChange={(e) => up({ company_text: e.target.value })} />
+          </Group>
+          <Group title={t('signature.blockOrder')}>
+            <ul className="grid gap-1">
+              {o.block_order.map((id, i) => (
+                <li key={id} className="sig-row sig-row-social">
+                  <span className="flex-1 text-sm">{t('signature.blocks.' + id)}</span>
+                  <RowActions i={i} n={o.block_order.length} label={t('signature.blocks.' + id)} onMove={(d) => moveBlock(i, d)} />
+                </li>
+              ))}
+            </ul>
           </Group>
           <Group title={t('signature.fields')}>
             <div className="grid grid-cols-2 gap-x-4">
@@ -461,6 +612,7 @@ export function SignatureTab({ card }: { card: Card }) {
             <Select label={t('signature.font')} value={o.font} onChange={(e) => up({ font: e.target.value as SigOptions['font'] })} options={SIG_FONTS.map((f) => ({ value: f, label: t('signature.fonts.' + f) }))} />
             <Range label={t('signature.nameSize', { value: o.name_size })} value={o.name_size} min={13} max={28} onChange={(v) => up({ name_size: v })} />
             <Range label={t('signature.textSize', { value: o.text_size })} value={o.text_size} min={10} max={16} onChange={(v) => up({ text_size: v })} />
+            <Range label={t('signature.iconSize', { value: o.icon_size })} value={o.icon_size} min={12} max={22} onChange={(v) => up({ icon_size: v })} />
           </Group>
           <Group title={t('signature.colors')}>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -475,8 +627,14 @@ export function SignatureTab({ card }: { card: Card }) {
               <Segmented value={o.icon_style} onChange={(v) => up({ icon_style: v })} items={(['outline', 'filled', 'none'] as const).map((id) => ({ id, label: t('signature.iconStyles.' + id) }))} />
             </Field>
             <Select label={t('signature.divider')} value={o.divider} onChange={(e) => up({ divider: e.target.value as SigOptions['divider'] })} options={(['solid', 'dashed', 'dotted', 'none'] as const).map((d) => ({ value: d, label: t('signature.dividers.' + d) }))} />
-            <Toggle label={t('signature.background')} hint={t('signature.backgroundHint')} checked={o.background !== ''} onChange={(v) => up({ background: v ? card.color1 : '' })} />
+            <Toggle label={t('signature.background')} hint={t('signature.backgroundHint')} checked={o.background !== ''} onChange={(v) => up({ background: v ? card.color1 : '', border_radius: v && o.border_radius === 0 ? 8 : o.border_radius })} />
             {o.background !== '' && <ColorField label={t('signature.backgroundColor')} value={o.background} onChange={(v) => up({ background: v })} />}
+          </Group>
+          <Group title={t('signature.frame')}>
+            <Range label={t('signature.borderRadius', { value: o.border_radius })} value={o.border_radius} min={0} max={24} onChange={(v) => up({ border_radius: v })} />
+            <Range label={t('signature.padding', { value: o.padding })} value={o.padding} min={0} max={32} onChange={(v) => up({ padding: v })} />
+            <Range label={t('signature.borderWidth', { value: o.border_width })} value={o.border_width} min={0} max={6} onChange={(v) => up({ border_width: v })} />
+            {o.border_width > 0 && <ColorField label={t('signature.borderColor')} value={o.border_color} onChange={(v) => up({ border_color: v })} />}
           </Group>
           <Group title={t('signature.ctaGroup')}>
             <Input label={t('signature.ctaLabel')} placeholder={t('signature.cardLabelDefault')} value={o.card_label} maxLength={60} onChange={(e) => up({ card_label: e.target.value })} />
@@ -488,6 +646,9 @@ export function SignatureTab({ card }: { card: Card }) {
             <Input label={t('signature.ctaUrl')} placeholder="https://…" type="url" value={o.cta_url} maxLength={500} onChange={(e) => up({ cta_url: e.target.value })} />
             <Toggle label={t('signature.bannerImage')} hint={card.assets.banner ? t('signature.bannerHint') : t('signature.noBanner')} checked={o.banner} onChange={(v) => up({ banner: v })} disabled={!card.assets.banner} />
             <Toggle label={t('signature.field.qr')} hint={t('signature.qrHint')} checked={o.show.qr} onChange={(v) => toggle('qr', v)} />
+          </Group>
+          <Group title={t('signature.postamble')}>
+            <Textarea aria-label={t('signature.postamble')} hint={t('signature.postambleHint')} rows={2} maxLength={800} value={o.postamble} onChange={(e) => up({ postamble: e.target.value })} />
           </Group>
           <Group title={t('signature.disclaimer')}>
             <Textarea aria-label={t('signature.disclaimer')} hint={t('signature.disclaimerHint')} rows={3} maxLength={800} value={o.disclaimer} onChange={(e) => up({ disclaimer: e.target.value })} />
@@ -501,17 +662,27 @@ export function SignatureTab({ card }: { card: Card }) {
         <Panel
           title={t('signature.preview')}
           actions={
-            <Segmented
-              value={dark ? 'dark' : 'light'}
-              onChange={(v) => setDark(v === 'dark')}
-              items={[
-                { id: 'light', label: t('editor.modes.light') },
-                { id: 'dark', label: t('editor.modes.dark') },
-              ]}
-            />
+            <div className="flex flex-wrap gap-2">
+              <Segmented
+                value={mobile ? 'mobile' : 'desktop'}
+                onChange={(v) => setMobile(v === 'mobile')}
+                items={[
+                  { id: 'desktop', label: t('signature.previewDesktop') },
+                  { id: 'mobile', label: t('signature.previewMobile') },
+                ]}
+              />
+              <Segmented
+                value={dark ? 'dark' : 'light'}
+                onChange={(v) => setDark(v === 'dark')}
+                items={[
+                  { id: 'light', label: t('editor.modes.light') },
+                  { id: 'dark', label: t('editor.modes.dark') },
+                ]}
+              />
+            </div>
           }
         >
-          <div className={cx('signature-frame', dark && 'signature-frame-dark')}>
+          <div className={cx('signature-frame', dark && 'signature-frame-dark', mobile && 'signature-frame-mobile')}>
             <AutoFrame key={src + dark} src={`${src}${dark ? '&dark=1' : ''}`} title={t('signature.preview')} />
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
@@ -543,22 +714,50 @@ export function SignatureTab({ card }: { card: Card }) {
           <p className="mt-1 text-xs text-muted">{t('signature.selectCopyHint')}</p>
           <iframe src={publicSigUrl} title={t('signature.selectCopyTitle')} className="signature-frame mt-2 min-h-[120px] w-full border border-line rounded-lg bg-surface" />
         </Panel>
-        <Panel title={t('signature.howto')}>
+        <Panel title={t('signature.exportTitle')}>
           <Tabs
             value={client}
             onChange={setClient}
-            items={[
-              { id: 'gmail' as const, label: 'Gmail' },
-              { id: 'outlook' as const, label: 'Outlook' },
-              { id: 'apple_mac' as const, label: 'Mail (Mac)' },
-              { id: 'apple_ios' as const, label: 'Mail (iPhone)' },
-            ]}
+            items={(
+              ['gmail', 'outlook_web', 'outlook_desktop', 'apple_mac', 'apple_ios', 'thunderbird', 'html'] as const
+            ).map((id) => ({ id, label: t('signature.clients.' + id) }))}
           />
           <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink">
             {[1, 2, 3, 4].map((n) => (
               <li key={n}>{t(`signature.steps.${client}.${n}`)}</li>
             ))}
           </ol>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {(client === 'thunderbird' || client === 'html') && (
+              <>
+                <Button variant="secondary" onClick={copyHtml}>
+                  {copied === 'html' ? <IconCheck size={16} /> : <IconCode size={16} />}
+                  {t('signature.exportHtml')}
+                </Button>
+                <AButton variant="ghost" size="md" href={`${src}&download=1`}>
+                  <IconDownload size={16} />
+                  {t('signature.downloadHtm')}
+                </AButton>
+              </>
+            )}
+            {client !== 'thunderbird' && client !== 'html' && client !== 'apple_ios' && (
+              <Button onClick={copyRich}>
+                {copied === 'rich' ? <IconCheck size={16} /> : <IconCopy size={16} />}
+                {t('signature.copy')}
+              </Button>
+            )}
+            {client === 'apple_ios' && (
+              <Button
+                variant="secondary"
+                onClick={async () => {
+                  if (await copyText(publicSigUrl)) toast(t('common.copied'))
+                }}
+              >
+                <IconCopy size={16} />
+                {t('signature.publicSigUrl')}
+              </Button>
+            )}
+          </div>
         </Panel>
       </div>
     </div>

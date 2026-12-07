@@ -53,12 +53,22 @@ func (s *Server) signatureAssets(c *models.ContactCard, d carddata.Data, brand *
 	if c.BannerPath != nil && *c.BannerPath != "" {
 		banner = img("banner", *c.BannerPath)
 	}
+	sigPhoto := signature.Image{}
+	if c.SigPhotoPath != nil && *c.SigPhotoPath != "" {
+		sigPhoto = img("sig-photo", *c.SigPhotoPath)
+	}
+	sigLogo := signature.Image{}
+	if c.SigLogoPath != nil && *c.SigLogoPath != "" {
+		sigLogo = img("sig-logo", *c.SigLogoPath)
+	}
 
 	out := signature.Assets{
 		CardURL:  s.cardPublicURL(c) + "?src=email",
 		Photo:    photo,
+		SigPhoto: sigPhoto,
 		Logo:     logo,
 		LogoDark: logoDark,
+		SigLogo:  sigLogo,
 		Banner:   banner,
 		QRURL:    abs("/" + pid + "/qr.png?size=240&v=" + strconv.FormatInt(v, 10)),
 		VCardURL: abs("/" + pid + "/vcard.vcf"),

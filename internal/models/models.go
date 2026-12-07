@@ -91,8 +91,11 @@ type ContactCard struct {
 	AvatarPath     *string         `json:"-"`
 	WelcomePath    *string         `json:"-"`
 	LogoPath       *string         `json:"-"`
-	LogoMode       string          `json:"logo_mode"`
-	BannerPath     *string         `json:"-"`
+	LogoMode          string          `json:"logo_mode"`
+	SignatureOptions  json.RawMessage `json:"signature_options"`
+	SigPhotoPath      *string         `json:"-"`
+	SigLogoPath       *string         `json:"-"`
+	BannerPath        *string         `json:"-"`
 	ViewCount      int64           `json:"view_count"`
 	DownloadCount  int64           `json:"download_count"`
 	DisabledAt     *time.Time      `json:"disabled_at,omitempty"`

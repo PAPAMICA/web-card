@@ -697,11 +697,29 @@ const frBase = {
         '3': 'Dans la section Signature, créez une signature et collez (Ctrl/Cmd + V).',
         '4': 'Enregistrez les modifications en bas de la page.',
       },
-      outlook: {
+      outlook_web: {
         '1': 'Cliquez sur « Copier la signature ».',
-        '2': 'Dans Outlook, ouvrez Paramètres → Comptes → Signatures (ou Fichier → Options → Courrier → Signatures).',
+        '2': 'Dans Outlook on the web, ouvrez Paramètres → Compte → Signatures.',
         '3': 'Créez une signature et collez son contenu dans l’éditeur.',
-        '4': 'Choisissez-la par défaut pour les nouveaux messages et enregistrez.',
+        '4': 'Enregistrez et choisissez-la par défaut pour les nouveaux messages.',
+      },
+      outlook_desktop: {
+        '1': 'Cliquez sur « Copier la signature » (copie riche).',
+        '2': 'Dans Outlook bureau : Fichier → Options → Courrier → Signatures.',
+        '3': 'Collez dans l’éditeur. Si le rendu est altéré, utilisez « Copier le HTML » ou le fichier .html.',
+        '4': 'Définissez la signature par défaut pour les nouveaux messages.',
+      },
+      thunderbird: {
+        '1': 'Cliquez sur « Copier le HTML » ou téléchargez le fichier .html.',
+        '2': 'Dans Thunderbird : Paramètres du compte → Votre identité → Signature.',
+        '3': 'Cochez « Utiliser le HTML » puis collez le code ou insérez le fichier.',
+        '4': 'Validez et rédigez un nouveau message pour vérifier le rendu.',
+      },
+      html: {
+        '1': 'Utilisez « Copier le HTML » pour le code source complet.',
+        '2': 'Ou téléchargez le fichier .html pour l’ouvrir dans un éditeur.',
+        '3': 'Collez le fragment dans tout client acceptant le HTML (webmail, CMS, etc.).',
+        '4': 'Les images restent hébergées sur WebCard : une connexion réseau est nécessaire à l’affichage.',
       },
       apple_mac: {
         '1': 'Cliquez sur « Copier la signature ».',
