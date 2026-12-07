@@ -729,10 +729,10 @@ const enBase = {
         '4': 'Close the window: the signature is saved.',
       },
       apple_ios: {
-        '1': 'On your iPhone, open the "Public signature page" link in Safari (same card and options).',
+        '1': 'On your iPhone or iPad, open the "Public signature page" link in Safari (same card and options as on Mac).',
         '2': 'Long-press the signature, tap Select All, then Copy.',
         '3': 'In Settings → Apps → Mail → Signature (or Settings → Mail → Signature), paste.',
-        '4': 'If images are missing, copy from the public page or from a Mac instead of the in-app Copy button.',
+        '4': 'Shake the iPhone right away and choose "Undo Change Attributes": the signature gets back its exact layout.',
       },
     },
   },

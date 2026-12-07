@@ -767,6 +767,12 @@ export function SignatureTab({ card, onCard }: { card: Card; onCard?: (c: Card) 
               <li key={n}>{t(`signature.steps.${client}.${n}`)}</li>
             ))}
           </ol>
+          {client === 'apple_ios' && (
+            <aside className="mt-3 rounded-lg border border-line bg-canvas p-3 text-sm text-ink" role="note">
+              <p className="font-semibold">{t('signature.iosHelpTitle')}</p>
+              <p className="mt-1 text-muted">{t('signature.iosHelpText')}</p>
+            </aside>
+          )}
           <div className="mt-3 flex flex-wrap gap-2">
             {(client === 'thunderbird' || client === 'html') && (
               <>
