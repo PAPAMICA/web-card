@@ -546,7 +546,8 @@ func (r renderer) photoImage() Image {
 	if r.o.PhotoSource == "signature" && r.a.SigPhoto.URL != "" {
 		return r.a.SigPhoto
 	}
-	return r.a.Photo
+	// Same as before the per-signature options: the card photo is rendered square.
+	return Image{URL: r.a.Photo.URL}
 }
 
 func (r renderer) photo() string {
@@ -1158,12 +1159,14 @@ func Render(d carddata.Data, a Assets, o Options) string {
 	if hadCustomBG {
 		radius = 8
 	}
+	msoWrap := false
 	if o.BorderRadius > 0 {
 		radius = o.BorderRadius
+		msoWrap = true
 	}
 	var b strings.Builder
 	b.WriteString(emailStyleBlock(cardBG, r.text))
-	if radius > 0 {
+	if msoWrap {
 		b.WriteString(fmt.Sprintf(`<!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="%d"><tr><td style="background:%s;"><![endif]-->`, emailTableWidth, cardBG))
 	}
 	bgAttr := fmt.Sprintf(` bgcolor="%s"`, cardBG)
@@ -1230,7 +1233,7 @@ func Render(d carddata.Data, a Assets, o Options) string {
 	fmt.Fprintf(&b, `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">%s</table>`, strings.Join(rows, ""))
 	b.WriteString(`</td></tr></table>`)
 	frag := b.String()
-	if radius > 0 {
+	if msoWrap {
 		frag += `<!--[if mso]></td></tr></table><![endif]-->`
 	}
 	legalMuted := mix(r.muted, map[bool]string{true: o.Background, false: "#ffffff"}[bgDark], 0.15)

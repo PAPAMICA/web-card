@@ -205,6 +205,11 @@ func (s *Server) signatureFor(r *http.Request, c *models.ContactCard) (string, e
 		v := brand.LegalFooter
 		o.Disclaimer = &v
 	}
+	// Priority: organisation lock_logo > card/signature logo > none > organisation.
+	// A locked organisation logo can never be bypassed through logo_source.
+	if brand != nil && brand.LockLogo && brand.LogoURL != "" {
+		o.LogoSource = ""
+	}
 	assets := s.signatureAssets(c, d, brand)
 	if o.LogoSource == "card" {
 		assets = s.signatureAssetsCardLogo(c, assets)

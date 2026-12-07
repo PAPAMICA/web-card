@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"context"
+	"image/color"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/PAPAMICA/web-card/internal/models"
@@ -67,5 +69,36 @@ func TestCardLogoModeAPIAndPublic404(t *testing.T) {
 	assets = view["assets"].(map[string]interface{})
 	if assets["logo"] == nil || assets["logo"] == "" {
 		t.Fatal("expected org logo in assets")
+	}
+}
+
+// logo_source=card in the stored signature options must never bypass the organisation lock_logo.
+func TestSignatureLogoSourceCardRespectsLockLogo(t *testing.T) {
+	e := newEnv(t)
+	_, card, as := e.ownedCard("sig-lock@example.com", `{"firstname":"Test","lastname":"Lock"}`)
+	base := "/api/cards/" + card.ID.String()
+	expect(t, e.do("POST", base+"/images/logo", fileUpload(t, "l.png", pngOf(t, color.NRGBA{20, 20, 20, 255}, 60, 20)), as), 200, "own logo")
+	expect(t, e.do("PUT", base+"/signature-options", map[string]interface{}{"logo_source": "card"}, as), 200, "store logo_source card")
+
+	frag := func() string {
+		rec := e.do("GET", base+"/signature?format=fragment", nil, as)
+		expect(t, rec, 200, "fragment")
+		var out map[string]string
+		decode(t, rec, &out)
+		return out["html"]
+	}
+
+	must(t, e.st.SetOrgBrand(context.Background(), card.OrganizationID, models.OrgBrand{LogoURL: "/brand/x/logo.png"}))
+	if h := frag(); !strings.Contains(h, "/"+card.PublicID+"/logo.png") {
+		t.Fatalf("without lock, the card logo is used: %s", h)
+	}
+
+	must(t, e.st.SetOrgBrand(context.Background(), card.OrganizationID, models.OrgBrand{LogoURL: "/brand/x/logo.png", LockLogo: true}))
+	h := frag()
+	if strings.Contains(h, "/"+card.PublicID+"/logo.png") {
+		t.Fatalf("lock_logo must win over logo_source=card: %s", h)
+	}
+	if !strings.Contains(h, "/brand/x/logo.png") {
+		t.Fatalf("locked organisation logo expected: %s", h)
 	}
 }
